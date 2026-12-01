@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0b1220" />
+    <title>Radar de Confluências · M1 e M5</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header class="topo">
+      <div>
+        <h1>📡 Radar de Confluências</h1>
+        <p class="sub">Fibonacci + Média 20 e 100 + Preço cheio + Suporte/Resistência · expiração de 1 e 5 minutos</p>
+      </div>
+      <div class="status">
+        <span id="st-forex" class="pilula">Forex…</span>
+        <span id="st-cripto" class="pilula aberto">Cripto 24h</span>
+        <span id="st-modo" class="pilula">…</span>
+        <span id="st-relogio" class="relogio">--:--:--</span>
+        <button id="bt-atualizar" class="botao">Atualizar agora</button>
+      </div>
+    </header>
+
+    <details id="config" class="cartao config">
+      <summary>⚙️ Configurações</summary>
+      <div class="grade-config">
+        <label>
+          Fonte dos dados
+          <select id="cf-modo">
+            <option value="real">Mercado real (Twelve Data + Binance)</option>
+            <option value="simulado">Simulado (para estudar, sem internet)</option>
+          </select>
+        </label>
+        <label>
+          Chave da Twelve Data (grátis em twelvedata.com)
+          <input id="cf-chave" type="password" placeholder="cole sua API key" autocomplete="off" />
+        </label>
+        <label>
+          Atualizar forex a cada (segundos)
+          <input id="cf-intervalo" type="number" min="60" step="15" value="60" />
+        </label>
+        <label>
+          Nota mínima para alertar
+          <input id="cf-nota" type="number" min="0" max="100" step="5" value="70" />
+        </label>
+        <label class="check"><input id="cf-som" type="checkbox" checked /> Tocar som no sinal</label>
+        <label class="check"><input id="cf-notif" type="checkbox" /> Notificação do navegador</label>
+      </div>
+      <fieldset>
+        <legend>Pares monitorados</legend>
+        <div id="cf-pares" class="pares"></div>
+      </fieldset>
+      <p id="cf-creditos" class="dica"></p>
+    </details>
+
+    <section class="cartao">
+      <h2>🎯 Melhores taxas agora</h2>
+      <p class="dica">
+        Cada linha é uma zona onde 2 ou mais confluências batem no mesmo preço. <b>CALL</b> = suporte abaixo do preço
+        (esperar o preço chegar e rejeitar), <b>PUT</b> = resistência acima. M1 → expiração de 1 minuto, M5 → 5 minutos.
+        Entre na abertura da próxima vela.
+      </p>
+      <div id="ranking" class="ranking"><p class="vazio">Carregando…</p></div>
+    </section>
+
+    <section id="pares" class="grade-pares"></section>
+
+    <footer class="aviso">
+      <p>
+        ⚠️ <b>Ferramenta de estudo, não é recomendação de investimento.</b> Nenhuma combinação de indicadores garante
+        acerto; em 1 e 5 minutos o ruído é enorme. Confira a linha “Histórico” de cada par: é a estratégia refeita nas
+        velas carregadas, sem olhar o futuro. Se ela não passa com folga do ponto de equilíbrio do seu payout (ex.:
+        payout de 85% exige mais de 54% de acerto), a estratégia está perdendo dinheiro. Opções binárias não são
+        autorizadas pela CVM no Brasil. Teste em conta demo.
+      </p>
+    </footer>
+
+    <script src="js/indicadores.js"></script>
+    <script src="js/dados.js"></script>
+    <script src="js/grafico.js"></script>
+    <script src="js/app.js"></script>
+  </body>
+</html>
