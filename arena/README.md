@@ -19,7 +19,8 @@ Dinheiro virtual: simulado aqui ou na conta demo da Deriv. Nenhuma conta real é
 1. Crie uma conta em deriv.com. Toda conta já vem com uma conta demo de US$ 10.000 virtuais.
 2. Entre em https://developers.deriv.com com a mesma conta e abra o **Dashboard**.
 3. Registre um aplicativo do tipo **PAT**. Ele gera um **App ID** (os App IDs antigos não servem na API nova).
-4. No Dashboard, em **API tokens**, crie um token pessoal (PAT) com o escopo **trade**. Copie na hora: ele não aparece de novo.
+4. No Dashboard, em **API tokens**, crie um token pessoal (PAT) com os escopos **trade** e **account_manage**. Copie na hora: ele não aparece de novo.
+   (O account_manage serve para contas antigas: se a sua ainda não tiver conta demo no sistema novo, o app cria uma.)
 5. Na Arena, escolha o modo **Deriv · conta demo**, cole o App ID e o token e clique em **Conectar conta demo**.
 6. Escolha a duração (o app mostra a mínima do ativo, ex.: 1m ou 5t), o valor e ligue os robôs.
 

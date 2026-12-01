@@ -17,10 +17,11 @@ export class Deriv {
     this.fechadoDePropósito = false;
   }
 
-  async rest(metodo, caminho) {
+  async rest(metodo, caminho, corpoJson) {
     const r = await fetch(REST + caminho, {
       method: metodo,
       headers: { Authorization: `Bearer ${this.token}`, 'Deriv-App-ID': this.appId, 'Content-Type': 'application/json' },
+      body: corpoJson ? JSON.stringify(corpoJson) : undefined,
     });
     const corpo = await r.text();
     let json = {};
@@ -33,8 +34,18 @@ export class Deriv {
     this.fechadoDePropósito = false;
     this.aoStatus('Buscando as suas contas na Deriv…');
     const { data: contas = [] } = await this.rest('GET', '/accounts');
-    const demo = contas.find((c) => c.account_type === 'demo' && c.status === 'active') || contas.find((c) => c.account_type === 'demo');
-    if (!demo) throw new Error('Nenhuma conta demo encontrada nesta conta Deriv.');
+    let demo = contas.find((c) => c.account_type === 'demo' && c.status === 'active') || contas.find((c) => c.account_type === 'demo');
+    if (!demo) {
+      // Contas antigas da Deriv podem ainda não ter a conta demo no sistema novo: cria uma.
+      this.aoStatus('Sua conta ainda não tem conta demo no sistema novo. Criando uma…');
+      try {
+        const { data } = await this.rest('POST', '/accounts', { currency: 'USD', group: 'row', account_type: 'demo' });
+        demo = Array.isArray(data) ? data[0] : data;
+      } catch (e) {
+        throw new Error(`Sua conta Deriv ainda não tem conta demo no sistema novo e não consegui criar uma (${e.message}). Crie um token com os escopos "trade" e "account_manage" e tente de novo.`);
+      }
+      if (demo?.account_type !== 'demo') throw new Error('A Deriv não devolveu uma conta demo. Parei por segurança.');
+    }
     this.conta = demo;
     await this.abrirSocket();
     return demo;
