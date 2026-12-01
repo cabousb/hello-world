@@ -14,12 +14,12 @@
   <header>
     <div class="marca"><span class="logo">◆</span> ARENA <small>de estratégias</small></div>
     <div class="saldos">
-      <div><small>Conta de treino</small><b id="saldo">—</b></div>
+      <div><small id="rotuloSaldo">Conta de treino</small><b id="saldo">—</b></div>
       <div><small>Sessão</small><b id="sessao">—</b></div>
     </div>
   </header>
 
-  <p class="aviso">Simulador para estudo. Dinheiro de mentira, nenhuma corretora conectada. Os "robôs" são regras de análise técnica, não inteligência artificial: confira na tabela de baixo se elas acertam mais do que o necessário para empatar.</p>
+  <p class="aviso">Ferramenta de estudo. Os modos Treino e Mercado real são simulados aqui; o modo Deriv opera de verdade, mas só na conta <b>demo</b> (dinheiro virtual). Os "robôs" são regras de análise técnica, não inteligência artificial: confira se acertam mais do que o necessário para empatar.</p>
 
   <main>
     <section class="painel controles">
@@ -27,10 +27,22 @@
       <label>Modo
         <select id="modo">
           <option value="treino">Treino rápido (dados aleatórios, 6 s)</option>
-          <option value="real">Mercado real (Binance, 1 min)</option>
+          <option value="real">Mercado real simulado (Binance, 1 min)</option>
+          <option value="deriv">Deriv · conta demo</option>
         </select>
       </label>
-      <label>Valor por operação (R$)<input id="valor" type="number" value="10" min="1" /></label>
+      <div class="so-deriv deriv">
+        <label>App ID<input id="appId" inputmode="numeric" autocomplete="off" placeholder="do painel developers.deriv.com" /></label>
+        <label>Token pessoal (PAT, escopo trade)<input id="token" type="password" autocomplete="off" /></label>
+        <label class="linha"><input id="lembrar" type="checkbox" /> Lembrar neste aparelho</label>
+        <button id="conectar" class="secundario forte">Conectar conta demo</button>
+        <small id="statusDeriv">Desconectado. Veja o passo a passo no README da pasta arena.</small>
+        <div class="dupla">
+          <label>Duração<input id="duracao" type="number" value="1" min="1" /></label>
+          <label>Unidade<select id="unidade"><option value="m">minutos</option><option value="t">ticks</option><option value="s">segundos</option></select></label>
+        </div>
+      </div>
+      <label>Valor por operação<input id="valor" type="number" value="10" min="1" /></label>
       <div class="dupla">
         <label>Meta (stop win)<input id="stopWin" type="number" value="100" min="0" /></label>
         <label>Limite de perda<input id="stopLoss" type="number" value="100" min="0" /></label>
@@ -39,10 +51,10 @@
         <label>Nota mínima<input id="nota" type="number" value="55" min="0" max="100" /></label>
         <label>Pausa após perdas<input id="maxPerdas" type="number" value="3" min="1" /></label>
       </div>
-      <label>Retorno da "corretora" (%)<input id="payout" type="number" value="85" min="1" max="100" /></label>
+      <label class="sem-deriv">Retorno da "corretora" (%)<input id="payout" type="number" value="85" min="1" max="100" /></label>
       <fieldset><legend>Ativos</legend><div id="listaAtivos"></div></fieldset>
       <button id="botao">LIGAR OS ROBÔS</button>
-      <button id="zerar" class="secundario">Zerar conta de treino</button>
+      <button id="zerar" class="secundario sem-deriv">Zerar conta de treino</button>
     </section>
 
     <section class="painel mesa">

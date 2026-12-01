@@ -1,6 +1,8 @@
-// Arena de Estratégias: tela, motor de simulação e dados de mercado.
-// Só conta de treino (dinheiro de mentira). Nenhuma corretora é conectada.
+// Arena de Estratégias: tela, motor e dados de mercado.
+// Modos: Treino (dados aleatórios), Mercado real (Binance, simulado aqui)
+// e Deriv demo (operações de verdade na conta DEMO da Deriv, dinheiro virtual).
 import { TODOS, disputa, liquidar, velasSinteticas, proximaVela } from './estrategias.js';
+import { Deriv } from './deriv.js';
 
 // ---------- dados de mercado ----------
 // Binance: cotações públicas, sem chave, liberadas para o navegador (CORS).
@@ -13,6 +15,19 @@ const ATIVOS = [
   { symbol: 'XRPUSDT', nome: 'XRP', dec: 4 },
   { symbol: 'EURUSDT', nome: 'Euro / Dólar', dec: 5 },
 ];
+// Deriv: forex é o mercado de verdade (fecha no fim de semana); os índices
+// "Volatility" são sintéticos, gerados pela própria Deriv e abertos 24 h.
+const ATIVOS_DERIV = [
+  { symbol: 'frxEURUSD', nome: 'Euro / Dólar', dec: 5 },
+  { symbol: 'frxGBPUSD', nome: 'Libra / Dólar', dec: 5 },
+  { symbol: 'frxUSDJPY', nome: 'Dólar / Iene', dec: 3 },
+  { symbol: 'frxAUDUSD', nome: 'Dólar Austr. / Dólar', dec: 5 },
+  { symbol: 'frxEURJPY', nome: 'Euro / Iene', dec: 3 },
+  { symbol: 'R_100', nome: 'Volatility 100 (sintético)', dec: 2 },
+  { symbol: 'R_75', nome: 'Volatility 75 (sintético)', dec: 4 },
+  { symbol: '1HZ100V', nome: 'Volatility 100 1s (sintético)', dec: 2 },
+];
+const ativosDoModo = (m = st.modo) => (m === 'deriv' ? ATIVOS_DERIV : ATIVOS);
 
 async function velasReais(symbol) {
   const r = await fetch(`${BINANCE}/klines?symbol=${symbol}&interval=1m&limit=120`);
@@ -47,6 +62,10 @@ const fonte = {
     preco: async (s) => { const v = mercadoTreino(s); return v[v.length - 1].close; },
     expira: 6_000, espera: 3_000, pausa: 15_000,
   },
+  deriv: {
+    velas: (s) => st.deriv.velas(s),
+    espera: 10_000, pausa: 5 * 60_000,
+  },
 };
 
 // ---------- estado ----------
@@ -65,12 +84,14 @@ const st = {
   velas: [],
   ativoAtual: ATIVOS[0],
   run: 0,
+  deriv: null, // conexão com a Deriv
+  saldoDeriv: null, // { balance, currency }
 };
 const salvar = () => localStorage.setItem('arena', JSON.stringify({ saldo: st.saldo, diario: st.diario.slice(0, 200), placar: st.placar }));
 
 // ---------- utilidades ----------
 const $ = (s) => document.querySelector(s);
-const brl = (v) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+const brl = (v) => v.toLocaleString('pt-BR', { style: 'currency', currency: st.modo === 'deriv' && st.saldoDeriv ? st.saldoDeriv.currency : 'BRL' });
 const dorme = (ms) => new Promise((r) => setTimeout(r, ms));
 const lado = (d) => (d === 'CALL' ? 'COMPRA ▲' : 'VENDA ▼');
 const cfg = () => ({
@@ -80,7 +101,9 @@ const cfg = () => ({
   notaMinima: (+$('#nota').value || 55) / 100,
   maxPerdas: +$('#maxPerdas').value || 3,
   payout: (+$('#payout').value || 85) / 100,
-  ativos: [...document.querySelectorAll('.ativo input:checked')].map((i) => ATIVOS.find((a) => a.symbol === i.value)),
+  ativos: [...document.querySelectorAll('.ativo input:checked')].map((i) => ativosDoModo().find((a) => a.symbol === i.value)).filter(Boolean),
+  duracao: Math.max(1, +$('#duracao').value || 1),
+  unidade: $('#unidade').value,
 });
 
 function fala(agente, texto, titulo) {
@@ -97,7 +120,9 @@ async function motor(run) {
     const c = cfg(), f = fonte[st.modo];
     if (c.stopWin && st.lucroSessao >= c.stopWin) { fala('conselho', `Meta de ${brl(c.stopWin)} batida. Desliguei os robôs.`, 'Meta atingida.'); return desligar(); }
     if (c.stopLoss && -st.lucroSessao >= c.stopLoss) { fala('conselho', `Limite de perda de ${brl(c.stopLoss)} atingido. Desliguei para proteger o saldo.`, 'Limite de perda.'); return desligar(); }
-    if (st.saldo < c.valor) { fala('conselho', 'Saldo insuficiente na conta de treino.', 'Sem saldo.'); return desligar(); }
+    if (st.modo === 'deriv' && !st.deriv?.ws) { fala('conselho', 'Conecte a sua conta demo da Deriv primeiro.', 'Sem conexão.'); return desligar(); }
+    const saldo = st.modo === 'deriv' ? st.saldoDeriv?.balance ?? 0 : st.saldo;
+    if (saldo < c.valor) { fala('conselho', 'Saldo insuficiente na conta.', 'Sem saldo.'); return desligar(); }
     if (!c.ativos.length) { fala('conselho', 'Marque pelo menos um ativo.', 'Nenhum ativo.'); return desligar(); }
 
     if (st.perdasSeguidas >= c.maxPerdas) {
@@ -113,8 +138,9 @@ async function motor(run) {
     let melhor = null;
     for (const a of c.ativos) {
       let velas;
-      try { velas = await f.velas(a.symbol); } catch (e) { fala('conselho', `Não consegui buscar ${a.nome}: ${e.message}. Tente o modo Treino.`); continue; }
-      const fechadas = st.modo === 'real' ? velas.slice(0, -1) : velas; // na Binance a última vela ainda está aberta
+      try { velas = await f.velas(a.symbol); } catch (e) { fala('conselho', `Não consegui buscar ${a.nome}: ${e.message}`); continue; }
+      if (velas.length < 40) continue;
+      const fechadas = st.modo === 'treino' ? velas : velas.slice(0, -1); // na Binance e na Deriv a última vela ainda está aberta
       const r = disputa(fechadas, { notaMinima: c.notaMinima });
       if (a === c.ativos[0] || (r.vencedor && (!melhor || r.vencedor.confidence > melhor.vencedor.confidence))) {
         st.votos = r.votos; st.velas = velas; st.ativoAtual = a;
@@ -135,6 +161,7 @@ async function motor(run) {
     fala(v.robo.id, `${v.reason} Nota ${Math.round(v.confidence * 100)}.`, `${v.robo.name} venceu a disputa.`);
     await dorme(1200);
     if (!vivo()) return;
+    if (st.modo === 'deriv') { await operarDeriv(v, melhor.ativo, c); continue; }
     let openPrice;
     try { openPrice = await f.preco(melhor.ativo.symbol); } catch (e) { fala('conselho', `Falha ao pegar o preço: ${e.message}`); await dorme(f.espera); continue; }
     const op = { id: Date.now(), robo: v.robo.id, symbol: melhor.ativo.symbol, nome: melhor.ativo.nome, dec: melhor.ativo.dec, direction: v.direction, amount: c.valor, openPrice, abertaEm: Date.now(), expiraEm: Date.now() + f.expira, nota: v.confidence };
@@ -146,21 +173,47 @@ async function motor(run) {
     while (Date.now() < op.expiraEm) { await dorme(500); contador(); }
     let fim;
     try { fim = await f.preco(op.symbol); } catch { await dorme(3000); try { fim = await f.preco(op.symbol); } catch { fim = op.openPrice; } }
-    const res = liquidar(op, fim, c.payout);
-    const fechada = { ...op, closePrice: fim, ...res, modo: st.modo };
-    st.aberta = null;
-    st.saldo = +(st.saldo + res.profit).toFixed(2);
-    st.lucroSessao = +(st.lucroSessao + res.profit).toFixed(2);
-    st.perdasSeguidas = res.result === 'perda' ? st.perdasSeguidas + 1 : res.result === 'ganho' ? 0 : st.perdasSeguidas;
-    const p = (st.placar[op.robo] ??= { g: 0, p: 0, e: 0 });
-    p[res.result === 'ganho' ? 'g' : res.result === 'perda' ? 'p' : 'e']++;
-    st.diario.unshift(fechada);
-    salvar();
-    const msg = res.result === 'ganho' ? `Fechou ${fim.toFixed(op.dec)}: ganho de ${brl(res.profit)}.` : res.result === 'perda' ? `Fechou ${fim.toFixed(op.dec)}: perda de ${brl(-res.profit)}.` : 'Preço igual ao da entrada: empate, valor devolvido.';
-    fala(op.robo, msg, res.result === 'ganho' ? 'A operação fechou com ganho.' : res.result === 'perda' ? 'A operação fechou com perda.' : 'Empate.');
-    render();
+    registrar({ ...op, closePrice: fim, ...liquidar(op, fim, c.payout), modo: st.modo });
     await dorme(1500);
   }
+}
+
+// Operação de verdade na conta DEMO da Deriv: a própria Deriv calcula o resultado.
+async function operarDeriv(v, ativo, c) {
+  const ms = { t: 2000, s: 1000, m: 60_000 }[c.unidade] * c.duracao;
+  const op = { id: Date.now(), robo: v.robo.id, symbol: ativo.symbol, nome: ativo.nome, dec: ativo.dec, direction: v.direction, amount: c.valor, abertaEm: Date.now(), nota: v.confidence, modo: 'deriv' };
+  fala(v.robo.id, `Enviando a ordem para a Deriv: ${op.nome} ${lado(op.direction)} · ${brl(op.amount)}…`, 'Abrindo na conta demo.');
+  let res;
+  try {
+    res = await st.deriv.operar({ simbolo: ativo.symbol, direcao: v.direction, valor: c.valor, duracao: c.duracao, unidade: c.unidade }, (info) => {
+      Object.assign(op, { openPrice: +info.preco, expiraEm: Date.now() + ms, contractId: info.contractId });
+      st.aberta = op;
+      fala(v.robo.id, `Contrato ${info.contractId} aberto na Deriv: ${op.nome} ${lado(op.direction)} · ${brl(op.amount)} · paga ${brl(+info.payout)} se acertar.`, `Aguardando a Deriv fechar (${c.duracao}${c.unidade}).`);
+      desenhar();
+    });
+  } catch (e) {
+    st.aberta = null;
+    fala('conselho', `A Deriv recusou a operação: ${e.message}`, 'Ordem recusada.');
+    await dorme(fonte.deriv.espera);
+    return;
+  }
+  registrar({ ...op, ...res });
+}
+
+// Guarda o resultado no diário, no placar do robô e na sessão.
+function registrar(fechada) {
+  st.aberta = null;
+  if (fechada.modo !== 'deriv') st.saldo = +(st.saldo + fechada.profit).toFixed(2);
+  st.lucroSessao = +(st.lucroSessao + fechada.profit).toFixed(2);
+  st.perdasSeguidas = fechada.result === 'perda' ? st.perdasSeguidas + 1 : fechada.result === 'ganho' ? 0 : st.perdasSeguidas;
+  const p = (st.placar[fechada.robo] ??= { g: 0, p: 0, e: 0 });
+  p[fechada.result === 'ganho' ? 'g' : fechada.result === 'perda' ? 'p' : 'e']++;
+  st.diario.unshift(fechada);
+  salvar();
+  const fim = fechada.closePrice.toFixed(fechada.dec);
+  const msg = fechada.result === 'ganho' ? `Fechou ${fim}: ganho de ${brl(fechada.profit)}.` : fechada.result === 'perda' ? `Fechou ${fim}: perda de ${brl(-fechada.profit)}.` : 'Preço igual ao da entrada: empate, valor devolvido.';
+  fala(fechada.robo, msg, fechada.result === 'ganho' ? 'A operação fechou com ganho.' : fechada.result === 'perda' ? 'A operação fechou com perda.' : 'Empate.');
+  render();
 }
 
 function ligar() {
@@ -171,8 +224,8 @@ function ligar() {
 }
 function desligar() {
   st.ligado = false;
-  if (st.aberta) fala('conselho', 'Desligado. A operação aberta não será contada.', 'Robôs desligados.');
-  st.aberta = null;
+  if (st.aberta?.modo === 'deriv') fala('conselho', 'Desligado. A operação já aberta na Deriv vai até o fim e aparece no diário.', 'Robôs desligados.');
+  else { if (st.aberta) fala('conselho', 'Desligado. A operação aberta não será contada.', 'Robôs desligados.'); st.aberta = null; }
   render();
 }
 
@@ -184,7 +237,10 @@ function contador() {
 }
 
 function render() {
-  $('#saldo').textContent = brl(st.saldo);
+  const naDeriv = st.modo === 'deriv';
+  $('#rotuloSaldo').textContent = naDeriv ? `Conta demo Deriv${st.deriv?.conta ? ` · ${st.deriv.conta.account_id}` : ''}` : 'Conta de treino';
+  $('#saldo').textContent = naDeriv ? (st.saldoDeriv ? brl(+st.saldoDeriv.balance) : 'desconectado') : brl(st.saldo);
+  document.body.classList.toggle('modo-deriv', naDeriv);
   $('#sessao').textContent = brl(st.lucroSessao);
   $('#sessao').className = st.lucroSessao >= 0 ? 'pos' : 'neg';
   $('#botao').textContent = st.ligado ? 'DESLIGAR' : 'LIGAR OS ROBÔS';
@@ -192,14 +248,18 @@ function render() {
   $('#modo').disabled = st.ligado;
 
   // estatística honesta: taxa de acerto real x a que seria preciso para empatar
-  const d = st.diario.filter((x) => x.result !== 'empate');
-  const g = d.filter((x) => x.result === 'ganho').length;
-  const payout = cfg().payout;
+  // (só as operações do modo escolhido)
+  const doModo = st.diario.filter((x) => (x.modo ?? 'treino') === st.modo);
+  const d = doModo.filter((x) => x.result !== 'empate');
+  const ganhos = d.filter((x) => x.result === 'ganho');
+  const g = ganhos.length;
+  // na Deriv o retorno vem de cada contrato; nos outros modos, do campo "Retorno"
+  const payout = naDeriv && g ? ganhos.reduce((a, x) => a + x.profit / x.amount, 0) / g : cfg().payout;
   const empate = 1 / (1 + payout);
   $('#taxa').textContent = d.length ? `${((g / d.length) * 100).toFixed(1)}%` : '—';
-  $('#ops').textContent = st.diario.length;
+  $('#ops').textContent = doModo.length;
   $('#empate').textContent = `${(empate * 100).toFixed(1)}%`;
-  $('#lucroTotal').textContent = brl(st.saldo - SALDO_INICIAL);
+  $('#lucroTotal').textContent = brl(doModo.reduce((a, x) => a + x.profit, 0));
 
   $('#robos').innerHTML = TODOS.map((r) => {
     const v = st.votos.find((x) => x.robo.id === r.id);
@@ -216,7 +276,7 @@ function render() {
   $('#diario').innerHTML = st.diario.slice(0, 50).map((o) => `<tr class="${o.result}">
       <td>${new Date(o.abertaEm).toLocaleTimeString('pt-BR')}</td>
       <td>${TODOS.find((r) => r.id === o.robo)?.name ?? o.robo}</td>
-      <td>${o.nome}${o.modo === 'treino' ? ' <i>treino</i>' : ''}</td>
+      <td>${o.nome} <i>${o.modo === 'deriv' ? 'Deriv demo' : o.modo === 'real' ? 'simulado' : 'treino'}</i></td>
       <td class="${o.direction}">${lado(o.direction)}</td>
       <td>${o.openPrice.toFixed(o.dec)} → ${o.closePrice.toFixed(o.dec)}</td>
       <td>${brl(o.profit)}</td></tr>`).join('') || '<tr><td colspan="6" class="vazio">Nenhuma operação ainda.</td></tr>';
@@ -254,7 +314,46 @@ function desenhar() {
 }
 
 // ---------- montagem ----------
-$('#listaAtivos').innerHTML = ATIVOS.map((a, i) => `<label class="ativo"><input type="checkbox" value="${a.symbol}" ${i < 3 ? 'checked' : ''}/> ${a.nome}</label>`).join('');
+function listarAtivos() {
+  $('#listaAtivos').innerHTML = ativosDoModo($('#modo').value).map((a, i) => `<label class="ativo"><input type="checkbox" value="${a.symbol}" ${i < 3 ? 'checked' : ''}/> ${a.nome}</label>`).join('');
+}
+listarAtivos();
+$('#modo').onchange = () => {
+  st.modo = $('#modo').value;
+  st.ativoAtual = ativosDoModo()[0]; st.velas = []; st.votos = [];
+  listarAtivos(); render();
+};
+
+// ---------- conexão com a Deriv ----------
+// O token fica só neste navegador. "Lembrar" guarda no aparelho; sem isso, some ao fechar a aba.
+const lembrado = localStorage.getItem('arena.deriv.token');
+$('#appId').value = localStorage.getItem('arena.deriv.appId') || '';
+$('#token').value = lembrado || sessionStorage.getItem('arena.deriv.token') || '';
+$('#lembrar').checked = !!lembrado;
+const statusDeriv = (t, erro) => { $('#statusDeriv').textContent = t; $('#statusDeriv').classList.toggle('neg', !!erro); };
+$('#conectar').onclick = async () => {
+  if (st.deriv?.ws) { st.deriv.desconectar(); st.deriv = null; st.saldoDeriv = null; statusDeriv('Desconectado.'); $('#conectar').textContent = 'Conectar conta demo'; render(); return; }
+  const appId = $('#appId').value.trim(), token = $('#token').value.trim();
+  if (!appId || !token) return statusDeriv('Preencha o App ID e o token.', true);
+  localStorage.setItem('arena.deriv.appId', appId);
+  if ($('#lembrar').checked) localStorage.setItem('arena.deriv.token', token);
+  else { localStorage.removeItem('arena.deriv.token'); sessionStorage.setItem('arena.deriv.token', token); }
+  $('#conectar').disabled = true;
+  try {
+    st.deriv = new Deriv({ token, appId, aoStatus: (t) => statusDeriv(t), aoSaldo: (b) => { st.saldoDeriv = b; render(); } });
+    const conta = await st.deriv.conectar();
+    statusDeriv(`Conectado à conta demo ${conta.account_id} (${conta.currency}).`);
+    $('#conectar').textContent = 'Desconectar';
+    // avisa a duração mínima do primeiro ativo marcado
+    const primeiro = cfg().ativos[0];
+    if (primeiro) st.deriv.duracaoMinima(primeiro.symbol).then((d) => d.length && statusDeriv(`Conectado à conta demo ${conta.account_id}. Duração mínima em ${primeiro.nome}: ${[...new Set(d)].join(', ')}.`)).catch(() => {});
+  } catch (e) {
+    st.deriv = null;
+    statusDeriv(e.message, true);
+  }
+  $('#conectar').disabled = false;
+  render();
+};
 $('#botao').onclick = () => (st.ligado ? desligar() : ligar());
 $('#zerar').onclick = () => {
   if (st.ligado || !confirm('Zerar a conta de treino? O saldo volta a R$ 10.000 e o diário é apagado.')) return;

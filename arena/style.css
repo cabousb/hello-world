@@ -70,3 +70,16 @@ td i { color: var(--fraco); font-size: 11px; }
   .numeros { grid-template-columns: repeat(2, 1fr); }
   .saldos { gap: 12px; }
 }
+
+/* modo Deriv */
+.so-deriv { display: none; }
+body.modo-deriv .so-deriv { display: flex; }
+body.modo-deriv .sem-deriv { display: none; }
+.deriv { flex-direction: column; gap: 8px; padding: 10px; border: 1px solid #23305a; border-radius: 10px; background: #0a0d18; }
+label.linha { flex-direction: row; align-items: center; gap: 6px; }
+label.linha input { width: auto; }
+button.forte { color: var(--texto); border-color: var(--azul); font-weight: 600; }
+#statusDeriv { line-height: 1.35; }
+input[type="checkbox"] { width: auto; padding: 0; }
+#listaAtivos { grid-template-columns: 1fr; }
+.ativo { gap: 8px; }
