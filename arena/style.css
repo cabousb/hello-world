@@ -1,0 +1,72 @@
+:root {
+  --fundo: #050506; --painel: #0c0d10; --borda: #1b1c22; --texto: #e8e9f0; --fraco: #8a8c9a;
+  --verde: #2ecc71; --vermelho: #ff5a5f; --azul: #6c7bff;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--fundo); color: var(--texto); font: 14px/1.45 Geist, system-ui, sans-serif; }
+small { color: var(--fraco); font-size: 11px; }
+h2 { margin: 0 0 12px; font-size: 13px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--fraco); }
+
+header { display: flex; justify-content: space-between; align-items: center; padding: 14px 20px; border-bottom: 1px solid var(--borda); position: sticky; top: 0; background: rgba(5,5,6,.92); backdrop-filter: blur(8px); z-index: 2; }
+.marca { font-weight: 700; letter-spacing: .12em; font-size: 16px; }
+.marca small { letter-spacing: .02em; font-weight: 400; }
+.logo { color: var(--azul); }
+.saldos { display: flex; gap: 24px; }
+.saldos div { display: flex; flex-direction: column; align-items: flex-end; }
+.saldos b { font-family: 'Geist Mono', monospace; font-size: 16px; }
+.pos { color: var(--verde); } .neg { color: var(--vermelho); }
+
+.aviso { margin: 12px 20px 0; padding: 10px 14px; border: 1px solid #3a2f12; background: #15120a; color: #e9cf88; border-radius: 10px; font-size: 13px; }
+
+main { display: grid; gap: 14px; padding: 14px 20px 40px; grid-template-columns: 280px 1fr; grid-template-areas: "ctl mesa" "time time" "diario diario"; }
+.painel { background: var(--painel); border: 1px solid var(--borda); border-radius: 14px; padding: 16px; min-width: 0; }
+.controles { grid-area: ctl; display: flex; flex-direction: column; gap: 10px; }
+.mesa { grid-area: mesa; display: flex; flex-direction: column; gap: 12px; }
+.time { grid-area: time; } .diario { grid-area: diario; }
+
+label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--fraco); }
+input, select { min-width: 0; width: 100%; background: #08090b; color: var(--texto); border: 1px solid var(--borda); border-radius: 8px; padding: 8px 10px; font: inherit; }
+.dupla { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+fieldset { border: 1px solid var(--borda); border-radius: 8px; margin: 0; padding: 8px 10px; }
+legend { font-size: 12px; color: var(--fraco); }
+#listaAtivos { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.ativo { flex-direction: row; align-items: center; color: var(--texto); font-size: 13px; }
+button { border: 0; border-radius: 10px; padding: 12px; font: 600 14px Geist, sans-serif; letter-spacing: .06em; cursor: pointer; background: var(--azul); color: #fff; }
+button.on { background: var(--vermelho); }
+button.secundario { background: transparent; border: 1px solid var(--borda); color: var(--fraco); font-weight: 500; letter-spacing: 0; padding: 8px; }
+
+.topo { display: flex; justify-content: space-between; align-items: baseline; }
+.topo h2 { color: var(--texto); text-transform: none; letter-spacing: 0; font-size: 18px; margin: 0; }
+#contador { font-family: 'Geist Mono', monospace; font-size: 22px; color: var(--azul); }
+.fala { background: #08090b; border: 1px solid var(--borda); border-radius: 10px; padding: 10px 12px; min-height: 44px; }
+.tag { font: 600 11px 'Geist Mono', monospace; color: var(--c); border: 1px solid var(--c); border-radius: 6px; padding: 1px 6px; margin-right: 6px; }
+.grafico { position: relative; height: 280px; border: 1px solid var(--borda); border-radius: 10px; overflow: hidden; }
+.grafico canvas { width: 100%; height: 100%; display: block; }
+#ativoNome { position: absolute; left: 10px; top: 6px; font-size: 12px; color: var(--fraco); }
+.numeros { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.numeros div { background: #08090b; border: 1px solid var(--borda); border-radius: 10px; padding: 8px 10px; display: flex; flex-direction: column; }
+.numeros b { font-family: 'Geist Mono', monospace; font-size: 17px; }
+
+.robos { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
+.robo { border: 1px solid var(--borda); border-left: 3px solid var(--c); border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 4px; opacity: .7; }
+.robo.votou { opacity: 1; background: #0f1015; }
+.robo .nome { font-weight: 700; color: var(--c); display: flex; flex-direction: column; }
+.robo .nome small { font-weight: 400; }
+.robo .motivo { font-size: 12px; color: var(--fraco); min-height: 34px; }
+.robo .placar { font: 12px 'Geist Mono', monospace; color: var(--fraco); }
+.CALL { color: var(--verde); } .PUT { color: var(--vermelho); }
+
+.rolagem { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--borda); white-space: nowrap; }
+th { color: var(--fraco); font-weight: 500; font-size: 12px; }
+td { font-family: 'Geist Mono', monospace; }
+tr.ganho td:last-child { color: var(--verde); } tr.perda td:last-child { color: var(--vermelho); }
+td i { color: var(--fraco); font-size: 11px; }
+.vazio { color: var(--fraco); text-align: center; font-family: Geist, sans-serif; }
+
+@media (max-width: 820px) {
+  main { grid-template-columns: 1fr; grid-template-areas: "mesa" "ctl" "time" "diario"; padding: 10px; }
+  .numeros { grid-template-columns: repeat(2, 1fr); }
+  .saldos { gap: 12px; }
+}

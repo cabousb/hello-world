@@ -1,0 +1,266 @@
+// Arena de Estratégias: tela, motor de simulação e dados de mercado.
+// Só conta de treino (dinheiro de mentira). Nenhuma corretora é conectada.
+import { TODOS, disputa, liquidar, velasSinteticas, proximaVela } from './estrategias.js';
+
+// ---------- dados de mercado ----------
+// Binance: cotações públicas, sem chave, liberadas para o navegador (CORS).
+const BINANCE = 'https://data-api.binance.vision/api/v3';
+const ATIVOS = [
+  { symbol: 'BTCUSDT', nome: 'Bitcoin', dec: 2 },
+  { symbol: 'ETHUSDT', nome: 'Ethereum', dec: 2 },
+  { symbol: 'SOLUSDT', nome: 'Solana', dec: 3 },
+  { symbol: 'BNBUSDT', nome: 'BNB', dec: 2 },
+  { symbol: 'XRPUSDT', nome: 'XRP', dec: 4 },
+  { symbol: 'EURUSDT', nome: 'Euro / Dólar', dec: 5 },
+];
+
+async function velasReais(symbol) {
+  const r = await fetch(`${BINANCE}/klines?symbol=${symbol}&interval=1m&limit=120`);
+  if (!r.ok) throw new Error(`Binance respondeu ${r.status}`);
+  const k = await r.json();
+  return k.map((x) => ({ t: x[0], open: +x[1], high: +x[2], low: +x[3], close: +x[4] }));
+}
+async function precoReal(symbol) {
+  const r = await fetch(`${BINANCE}/ticker/price?symbol=${symbol}`);
+  if (!r.ok) throw new Error(`Binance respondeu ${r.status}`);
+  return +(await r.json()).price;
+}
+
+// Mercado de treino: velas aleatórias que andam sozinhas a cada 3 s.
+const treino = {};
+function mercadoTreino(symbol) {
+  if (!treino[symbol]) treino[symbol] = velasSinteticas(120, 100 + Math.random() * 50, Math.floor(Math.random() * 1e9));
+  return treino[symbol];
+}
+setInterval(() => {
+  for (const s of Object.keys(treino)) {
+    const v = treino[s];
+    v.push(proximaVela(v[v.length - 1].close, Date.now()));
+    if (v.length > 150) v.shift();
+  }
+}, 3000);
+
+const fonte = {
+  real: { velas: velasReais, preco: precoReal, expira: 60_000, espera: 10_000, pausa: 5 * 60_000 },
+  treino: {
+    velas: async (s) => [...mercadoTreino(s)],
+    preco: async (s) => { const v = mercadoTreino(s); return v[v.length - 1].close; },
+    expira: 6_000, espera: 3_000, pausa: 15_000,
+  },
+};
+
+// ---------- estado ----------
+const SALDO_INICIAL = 10_000;
+const guardado = JSON.parse(localStorage.getItem('arena') || '{}');
+const st = {
+  saldo: guardado.saldo ?? SALDO_INICIAL,
+  diario: guardado.diario ?? [],
+  placar: guardado.placar ?? {},
+  ligado: false,
+  modo: 'treino',
+  lucroSessao: 0,
+  perdasSeguidas: 0,
+  votos: [],
+  aberta: null,
+  velas: [],
+  ativoAtual: ATIVOS[0],
+  run: 0,
+};
+const salvar = () => localStorage.setItem('arena', JSON.stringify({ saldo: st.saldo, diario: st.diario.slice(0, 200), placar: st.placar }));
+
+// ---------- utilidades ----------
+const $ = (s) => document.querySelector(s);
+const brl = (v) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+const dorme = (ms) => new Promise((r) => setTimeout(r, ms));
+const lado = (d) => (d === 'CALL' ? 'COMPRA ▲' : 'VENDA ▼');
+const cfg = () => ({
+  valor: Math.max(1, +$('#valor').value || 10),
+  stopWin: +$('#stopWin').value || 0,
+  stopLoss: +$('#stopLoss').value || 0,
+  notaMinima: (+$('#nota').value || 55) / 100,
+  maxPerdas: +$('#maxPerdas').value || 3,
+  payout: (+$('#payout').value || 85) / 100,
+  ativos: [...document.querySelectorAll('.ativo input:checked')].map((i) => ATIVOS.find((a) => a.symbol === i.value)),
+});
+
+function fala(agente, texto, titulo) {
+  const r = TODOS.find((x) => x.id === agente);
+  $('#fala').innerHTML = `<span class="tag" style="--c:${r?.cor ?? '#d9dbe8'}">${r?.name ?? 'ARENA'}</span> ${texto}`;
+  if (titulo) $('#titulo').textContent = titulo;
+}
+
+// ---------- motor ----------
+async function motor(run) {
+  const vivo = () => st.ligado && st.run === run;
+  fala('conselho', `Convocando os ${TODOS.length} robôs para o turno.`, 'Os robôs entram em campo.');
+  while (vivo()) {
+    const c = cfg(), f = fonte[st.modo];
+    if (c.stopWin && st.lucroSessao >= c.stopWin) { fala('conselho', `Meta de ${brl(c.stopWin)} batida. Desliguei os robôs.`, 'Meta atingida.'); return desligar(); }
+    if (c.stopLoss && -st.lucroSessao >= c.stopLoss) { fala('conselho', `Limite de perda de ${brl(c.stopLoss)} atingido. Desliguei para proteger o saldo.`, 'Limite de perda.'); return desligar(); }
+    if (st.saldo < c.valor) { fala('conselho', 'Saldo insuficiente na conta de treino.', 'Sem saldo.'); return desligar(); }
+    if (!c.ativos.length) { fala('conselho', 'Marque pelo menos um ativo.', 'Nenhum ativo.'); return desligar(); }
+
+    if (st.perdasSeguidas >= c.maxPerdas) {
+      const volta = new Date(Date.now() + f.pausa).toLocaleTimeString('pt-BR');
+      fala('conselho', `${st.perdasSeguidas} perdas seguidas. Em vez de insistir, faço uma pausa. Volto às ${volta}.`, 'Pausa de segurança.');
+      await dorme(f.pausa);
+      st.perdasSeguidas = 0;
+      continue;
+    }
+
+    // 1. varre os ativos e faz todos votarem em cada um
+    fala('conselho', `Varrendo ${c.ativos.length} ativo(s)…`, 'Os robôs estão analisando.');
+    let melhor = null;
+    for (const a of c.ativos) {
+      let velas;
+      try { velas = await f.velas(a.symbol); } catch (e) { fala('conselho', `Não consegui buscar ${a.nome}: ${e.message}. Tente o modo Treino.`); continue; }
+      const fechadas = st.modo === 'real' ? velas.slice(0, -1) : velas; // na Binance a última vela ainda está aberta
+      const r = disputa(fechadas, { notaMinima: c.notaMinima });
+      if (a === c.ativos[0] || (r.vencedor && (!melhor || r.vencedor.confidence > melhor.vencedor.confidence))) {
+        st.votos = r.votos; st.velas = velas; st.ativoAtual = a;
+      }
+      if (r.vencedor && (!melhor || r.vencedor.confidence > melhor.vencedor.confidence)) melhor = { ...r, ativo: a, velas };
+      if (!vivo()) return;
+    }
+    if (melhor) { st.votos = melhor.votos; st.velas = melhor.velas; st.ativoAtual = melhor.ativo; }
+    desenhar();
+    if (!melhor) {
+      fala('conselho', `Nenhum robô passou da nota mínima de ${Math.round(c.notaMinima * 100)}. Reavalio no próximo turno.`, 'Sem entrada.');
+      await dorme(f.espera);
+      continue;
+    }
+
+    // 2. abre a operação com o robô de maior nota
+    const v = melhor.vencedor;
+    fala(v.robo.id, `${v.reason} Nota ${Math.round(v.confidence * 100)}.`, `${v.robo.name} venceu a disputa.`);
+    await dorme(1200);
+    if (!vivo()) return;
+    let openPrice;
+    try { openPrice = await f.preco(melhor.ativo.symbol); } catch (e) { fala('conselho', `Falha ao pegar o preço: ${e.message}`); await dorme(f.espera); continue; }
+    const op = { id: Date.now(), robo: v.robo.id, symbol: melhor.ativo.symbol, nome: melhor.ativo.nome, dec: melhor.ativo.dec, direction: v.direction, amount: c.valor, openPrice, abertaEm: Date.now(), expiraEm: Date.now() + f.expira, nota: v.confidence };
+    st.aberta = op;
+    fala(v.robo.id, `Operação aberta: ${op.nome} ${lado(op.direction)} · ${brl(op.amount)} · ${op.openPrice.toFixed(op.dec)}.`, `Aguardando o fechamento (${f.expira / 1000}s).`);
+    desenhar();
+
+    // 3. espera o vencimento e liquida
+    while (Date.now() < op.expiraEm) { await dorme(500); contador(); }
+    let fim;
+    try { fim = await f.preco(op.symbol); } catch { await dorme(3000); try { fim = await f.preco(op.symbol); } catch { fim = op.openPrice; } }
+    const res = liquidar(op, fim, c.payout);
+    const fechada = { ...op, closePrice: fim, ...res, modo: st.modo };
+    st.aberta = null;
+    st.saldo = +(st.saldo + res.profit).toFixed(2);
+    st.lucroSessao = +(st.lucroSessao + res.profit).toFixed(2);
+    st.perdasSeguidas = res.result === 'perda' ? st.perdasSeguidas + 1 : res.result === 'ganho' ? 0 : st.perdasSeguidas;
+    const p = (st.placar[op.robo] ??= { g: 0, p: 0, e: 0 });
+    p[res.result === 'ganho' ? 'g' : res.result === 'perda' ? 'p' : 'e']++;
+    st.diario.unshift(fechada);
+    salvar();
+    const msg = res.result === 'ganho' ? `Fechou ${fim.toFixed(op.dec)}: ganho de ${brl(res.profit)}.` : res.result === 'perda' ? `Fechou ${fim.toFixed(op.dec)}: perda de ${brl(-res.profit)}.` : 'Preço igual ao da entrada: empate, valor devolvido.';
+    fala(op.robo, msg, res.result === 'ganho' ? 'A operação fechou com ganho.' : res.result === 'perda' ? 'A operação fechou com perda.' : 'Empate.');
+    render();
+    await dorme(1500);
+  }
+}
+
+function ligar() {
+  st.ligado = true; st.run++; st.lucroSessao = 0; st.perdasSeguidas = 0;
+  st.modo = $('#modo').value;
+  render();
+  motor(st.run).catch((e) => { fala('conselho', `Erro: ${e.message}`); desligar(); });
+}
+function desligar() {
+  st.ligado = false;
+  if (st.aberta) fala('conselho', 'Desligado. A operação aberta não será contada.', 'Robôs desligados.');
+  st.aberta = null;
+  render();
+}
+
+// ---------- tela ----------
+function contador() {
+  const el = $('#contador');
+  if (!st.aberta) { el.textContent = ''; return; }
+  el.textContent = `${Math.max(0, Math.ceil((st.aberta.expiraEm - Date.now()) / 1000))}s`;
+}
+
+function render() {
+  $('#saldo').textContent = brl(st.saldo);
+  $('#sessao').textContent = brl(st.lucroSessao);
+  $('#sessao').className = st.lucroSessao >= 0 ? 'pos' : 'neg';
+  $('#botao').textContent = st.ligado ? 'DESLIGAR' : 'LIGAR OS ROBÔS';
+  $('#botao').classList.toggle('on', st.ligado);
+  $('#modo').disabled = st.ligado;
+
+  // estatística honesta: taxa de acerto real x a que seria preciso para empatar
+  const d = st.diario.filter((x) => x.result !== 'empate');
+  const g = d.filter((x) => x.result === 'ganho').length;
+  const payout = cfg().payout;
+  const empate = 1 / (1 + payout);
+  $('#taxa').textContent = d.length ? `${((g / d.length) * 100).toFixed(1)}%` : '—';
+  $('#ops').textContent = st.diario.length;
+  $('#empate').textContent = `${(empate * 100).toFixed(1)}%`;
+  $('#lucroTotal').textContent = brl(st.saldo - SALDO_INICIAL);
+
+  $('#robos').innerHTML = TODOS.map((r) => {
+    const v = st.votos.find((x) => x.robo.id === r.id);
+    const p = st.placar[r.id] ?? { g: 0, p: 0, e: 0 };
+    const tot = p.g + p.p;
+    return `<div class="robo ${v?.direction ? 'votou' : ''}" style="--c:${r.cor}">
+      <div class="nome">${r.name}<small>${r.role}</small></div>
+      <div class="voto">${v?.direction ? `<b class="${v.direction}">${lado(v.direction)}</b> nota ${Math.round(v.confidence * 100)}` : '<span>—</span>'}</div>
+      <div class="motivo">${v?.reason ?? 'Aguardando você ligar os robôs.'}</div>
+      <div class="placar">${p.g}G · ${p.p}P ${tot ? `· ${Math.round((p.g / tot) * 100)}%` : ''}</div>
+    </div>`;
+  }).join('');
+
+  $('#diario').innerHTML = st.diario.slice(0, 50).map((o) => `<tr class="${o.result}">
+      <td>${new Date(o.abertaEm).toLocaleTimeString('pt-BR')}</td>
+      <td>${TODOS.find((r) => r.id === o.robo)?.name ?? o.robo}</td>
+      <td>${o.nome}${o.modo === 'treino' ? ' <i>treino</i>' : ''}</td>
+      <td class="${o.direction}">${lado(o.direction)}</td>
+      <td>${o.openPrice.toFixed(o.dec)} → ${o.closePrice.toFixed(o.dec)}</td>
+      <td>${brl(o.profit)}</td></tr>`).join('') || '<tr><td colspan="6" class="vazio">Nenhuma operação ainda.</td></tr>';
+  desenhar();
+}
+
+function desenhar() {
+  const cv = $('#grafico'), ctx = cv.getContext('2d');
+  const dpr = window.devicePixelRatio || 1;
+  const W = cv.clientWidth, H = cv.clientHeight;
+  cv.width = W * dpr; cv.height = H * dpr; ctx.scale(dpr, dpr);
+  ctx.clearRect(0, 0, W, H);
+  $('#ativoNome').textContent = `${st.ativoAtual.nome} · 1 min${st.modo === 'treino' ? ' · dados de treino' : ''}`;
+  const v = st.velas.slice(-60);
+  if (!v.length) { ctx.fillStyle = '#5b5e6e'; ctx.font = '13px Geist, sans-serif'; ctx.fillText('O gráfico aparece quando os robôs começarem a analisar.', 16, H / 2); return; }
+  const hi = Math.max(...v.map((x) => x.high)), lo = Math.min(...v.map((x) => x.low));
+  const y = (p) => 10 + ((hi - p) / (hi - lo || 1)) * (H - 20);
+  const w = (W - 60) / v.length;
+  ctx.strokeStyle = '#1b1c22'; ctx.lineWidth = 1;
+  for (let i = 0; i < 5; i++) { const yy = 10 + (i * (H - 20)) / 4; ctx.beginPath(); ctx.moveTo(0, yy); ctx.lineTo(W, yy); ctx.stroke(); }
+  v.forEach((c, i) => {
+    const x = i * w + w / 2, sobe = c.close >= c.open;
+    ctx.strokeStyle = ctx.fillStyle = sobe ? '#2ecc71' : '#ff5a5f';
+    ctx.beginPath(); ctx.moveTo(x, y(c.high)); ctx.lineTo(x, y(c.low)); ctx.stroke();
+    ctx.fillRect(x - w * 0.35, Math.min(y(c.open), y(c.close)), w * 0.7, Math.max(1, Math.abs(y(c.open) - y(c.close))));
+  });
+  ctx.fillStyle = '#9a9cab'; ctx.font = '11px "Geist Mono", monospace';
+  ctx.fillText(hi.toFixed(st.ativoAtual.dec), W - 56, 14); ctx.fillText(lo.toFixed(st.ativoAtual.dec), W - 56, H - 4);
+  if (st.aberta && st.aberta.symbol === st.ativoAtual.symbol) {
+    const yy = y(st.aberta.openPrice);
+    ctx.strokeStyle = st.aberta.direction === 'CALL' ? '#2ecc71' : '#ff5a5f';
+    ctx.setLineDash([5, 4]); ctx.beginPath(); ctx.moveTo(0, yy); ctx.lineTo(W, yy); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = ctx.strokeStyle; ctx.fillText(`entrada ${lado(st.aberta.direction)}`, 6, yy - 4);
+  }
+}
+
+// ---------- montagem ----------
+$('#listaAtivos').innerHTML = ATIVOS.map((a, i) => `<label class="ativo"><input type="checkbox" value="${a.symbol}" ${i < 3 ? 'checked' : ''}/> ${a.nome}</label>`).join('');
+$('#botao').onclick = () => (st.ligado ? desligar() : ligar());
+$('#zerar').onclick = () => {
+  if (st.ligado || !confirm('Zerar a conta de treino? O saldo volta a R$ 10.000 e o diário é apagado.')) return;
+  st.saldo = SALDO_INICIAL; st.diario = []; st.placar = {}; salvar(); render();
+};
+// atualiza o gráfico no modo treino mesmo entre os turnos
+setInterval(() => { if (st.modo === 'treino' && st.ligado) { st.velas = mercadoTreino(st.ativoAtual.symbol); desenhar(); } contador(); }, 1000);
+window.addEventListener('resize', desenhar);
+render();

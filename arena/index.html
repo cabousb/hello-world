@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#050506" />
+  <title>Arena de Estratégias · simulador</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header>
+    <div class="marca"><span class="logo">◆</span> ARENA <small>de estratégias</small></div>
+    <div class="saldos">
+      <div><small>Conta de treino</small><b id="saldo">—</b></div>
+      <div><small>Sessão</small><b id="sessao">—</b></div>
+    </div>
+  </header>
+
+  <p class="aviso">Simulador para estudo. Dinheiro de mentira, nenhuma corretora conectada. Os "robôs" são regras de análise técnica, não inteligência artificial: confira na tabela de baixo se elas acertam mais do que o necessário para empatar.</p>
+
+  <main>
+    <section class="painel controles">
+      <h2>Operar</h2>
+      <label>Modo
+        <select id="modo">
+          <option value="treino">Treino rápido (dados aleatórios, 6 s)</option>
+          <option value="real">Mercado real (Binance, 1 min)</option>
+        </select>
+      </label>
+      <label>Valor por operação (R$)<input id="valor" type="number" value="10" min="1" /></label>
+      <div class="dupla">
+        <label>Meta (stop win)<input id="stopWin" type="number" value="100" min="0" /></label>
+        <label>Limite de perda<input id="stopLoss" type="number" value="100" min="0" /></label>
+      </div>
+      <div class="dupla">
+        <label>Nota mínima<input id="nota" type="number" value="55" min="0" max="100" /></label>
+        <label>Pausa após perdas<input id="maxPerdas" type="number" value="3" min="1" /></label>
+      </div>
+      <label>Retorno da "corretora" (%)<input id="payout" type="number" value="85" min="1" max="100" /></label>
+      <fieldset><legend>Ativos</legend><div id="listaAtivos"></div></fieldset>
+      <button id="botao">LIGAR OS ROBÔS</button>
+      <button id="zerar" class="secundario">Zerar conta de treino</button>
+    </section>
+
+    <section class="painel mesa">
+      <div class="topo"><h2 id="titulo">Ligue os robôs para começar.</h2><span id="contador"></span></div>
+      <div id="fala" class="fala"><span class="tag" style="--c:#d9dbe8">ARENA</span> Escolha o valor e ligue: os 12 robôs disputam quem opera.</div>
+      <div class="grafico"><span id="ativoNome"></span><canvas id="grafico"></canvas></div>
+      <div class="numeros">
+        <div><small>Taxa de acerto</small><b id="taxa">—</b></div>
+        <div><small>Precisa para empatar</small><b id="empate">—</b></div>
+        <div><small>Operações</small><b id="ops">0</b></div>
+        <div><small>Resultado total</small><b id="lucroTotal">—</b></div>
+      </div>
+    </section>
+
+    <section class="painel time">
+      <h2>Os 12 robôs</h2>
+      <div id="robos" class="robos"></div>
+    </section>
+
+    <section class="painel diario">
+      <h2>Diário de operações</h2>
+      <div class="rolagem">
+        <table>
+          <thead><tr><th>Hora</th><th>Robô</th><th>Ativo</th><th>Lado</th><th>Entrada → Saída</th><th>Resultado</th></tr></thead>
+          <tbody id="diario"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
