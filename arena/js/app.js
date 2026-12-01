@@ -136,10 +136,11 @@ async function motor(run) {
     // 1. varre os ativos e faz todos votarem em cada um
     fala('conselho', `Varrendo ${c.ativos.length} ativo(s)…`, 'Os robôs estão analisando.');
     let melhor = null;
+    const falhas = [];
     for (const a of c.ativos) {
       let velas;
-      try { velas = await f.velas(a.symbol); } catch (e) { fala('conselho', `Não consegui buscar ${a.nome}: ${e.message}`); continue; }
-      if (velas.length < 40) continue;
+      try { velas = await f.velas(a.symbol); } catch (e) { falhas.push(`${a.nome}: ${e.message.replace(/\.$/, "")}`); continue; }
+      if (velas.length < 40) { falhas.push(`${a.nome}: só ${velas.length} velas recebidas (mercado fechado?)`); continue; }
       const fechadas = st.modo === 'treino' ? velas : velas.slice(0, -1); // na Binance e na Deriv a última vela ainda está aberta
       const r = disputa(fechadas, { notaMinima: c.notaMinima });
       if (a === c.ativos[0] || (r.vencedor && (!melhor || r.vencedor.confidence > melhor.vencedor.confidence))) {
@@ -149,7 +150,12 @@ async function motor(run) {
       if (!vivo()) return;
     }
     if (melhor) { st.votos = melhor.votos; st.velas = melhor.velas; st.ativoAtual = melhor.ativo; }
-    desenhar();
+    render(); // atualiza os cartões dos robôs a cada turno, não só quando uma operação fecha
+    if (falhas.length && !melhor) {
+      fala('conselho', `Não consegui analisar: ${falhas.join(' · ')}. Tento de novo em ${f.espera / 1000}s.`, 'Problema ao buscar o gráfico.');
+      await dorme(f.espera);
+      continue;
+    }
     if (!melhor) {
       fala('conselho', `Nenhum robô passou da nota mínima de ${Math.round(c.notaMinima * 100)}. Reavalio no próximo turno.`, 'Sem entrada.');
       await dorme(f.espera);
