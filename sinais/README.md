@@ -35,6 +35,9 @@ Só mercado aberto: o forex fica parado do fim da tarde de sexta (22h UTC) até 
    - O plano grátis dá **8 créditos por minuto** e **800 por dia**. Cada atualização gasta 1 crédito por par de forex.
      Com os 8 pares a cada 60 s, dá umas 1h40 por dia. Para render mais, monitore menos pares ou aumente o intervalo.
    - O **BTC/USD** vem da Binance (BTCUSDT) e não precisa de chave.
+   - O radar nunca consulta a Twelve Data duas vezes no mesmo minuto, nem se você recarregar a página ou clicar em
+     *Atualizar agora*: ele mantém as últimas velas e mostra a hora em que vai atualizar. Se o limite estourar mesmo
+     assim (por exemplo, com o radar aberto em duas abas), ele espera 1 minuto e tenta de novo sozinho.
 3. Sem chave, escolha **Simulado** para estudar a tela com velas inventadas.
 4. Ligue som e/ou notificação para ser avisado quando o preço entrar numa zona com a nota mínima escolhida.
 

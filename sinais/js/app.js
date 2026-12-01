@@ -32,6 +32,25 @@
     return c.usados;
   }
 
+  // Limite do plano grátis: 8 créditos por minuto. Cada atualização gasta 1 por par, então
+  // só pedimos de novo depois de 61 s da última consulta, mesmo recarregando a página
+  // ou clicando em "Atualizar agora". A hora fica salva no navegador.
+  const ESPERA_MS = 61000;
+  const ultimaConsulta = () => Number(localStorage.getItem('radar-ultima-consulta')) || 0;
+  const marcarConsulta = (t = Date.now()) => localStorage.setItem('radar-ultima-consulta', String(t));
+  let tRetentar;
+  function retentarEm(ms) {
+    clearTimeout(tRetentar);
+    tRetentar = setTimeout(() => ciclo(), Math.max(1000, ms));
+  }
+
+  /** Mostra um aviso no par sem jogar fora as velas que ele já tem. */
+  function avisar(par, texto) {
+    const e = estado[par.id];
+    if (e.m1) e.aviso = texto;
+    else e.erro = texto;
+  }
+
   // ------------------------------------------------------------------ estado
 
   const estado = {}; // por par: { m1, m5, erro, atualizado, M1, M5, hist: {M1, M5}, aba }
@@ -57,15 +76,41 @@
       for (const p of lista) estado[p.id].erro = 'Cole a chave da Twelve Data em Configurações ou use o modo simulado.';
       return;
     }
+    const falta = ultimaConsulta() + ESPERA_MS - Date.now();
+    if (falta > 0) {
+      // ainda dentro do minuto da última consulta: espera em vez de estourar o limite
+      const hora = new Date(Date.now() + falta).toLocaleTimeString('pt-BR');
+      for (const p of lista) avisar(p, `Aguardando o limite da Twelve Data liberar (8 consultas por minuto): atualiza às ${hora}.`);
+      retentarEm(falta);
+      return;
+    }
+    marcarConsulta();
     try {
       const { velas, erros } = await buscarForex(lista, config.chave);
       creditos(lista.length);
       for (const p of lista) {
         if (velas[p.id]) receber(p, velas[p.id]);
-        else estado[p.id].erro = `Twelve Data: ${erros[p.id]}`;
+        else tratarErro(p, erros[p.id]);
+        // solta a página entre um par e outro: o cálculo do histórico é pesado e, se travar tudo,
+        // o navegador demora a gravar a hora da consulta (e um F5 logo depois a perderia)
+        await new Promise((r) => setTimeout(r, 0));
       }
     } catch (e) {
-      for (const p of lista) estado[p.id].erro = `Twelve Data: ${e.message}`;
+      for (const p of lista) tratarErro(p, e.message);
+    }
+  }
+
+  function tratarErro(par, mensagem = 'sem dados') {
+    const limite = /credits|limit/i.test(mensagem);
+    if (limite && /day|daily/i.test(mensagem)) {
+      avisar(par, 'Acabaram os 800 créditos de hoje da Twelve Data. O forex volta amanhã (o BTC continua).');
+    } else if (limite) {
+      // estourou o limite por minuto (ex.: outra aba aberta): espera o minuto inteiro e tenta de novo
+      marcarConsulta();
+      avisar(par, `Limite de 8 consultas por minuto atingido (talvez o radar esteja aberto em outra aba). Tentando de novo às ${new Date(Date.now() + ESPERA_MS).toLocaleTimeString('pt-BR')}.`);
+      retentarEm(ESPERA_MS);
+    } else {
+      avisar(par, `Twelve Data: ${mensagem}`);
     }
   }
 
@@ -85,6 +130,7 @@
   function receber(par, m1, m5 = C.agrupar(m1, 5)) {
     const e = estado[par.id];
     e.erro = null;
+    e.aviso = null;
     e.m1 = m1;
     e.m5 = m5;
     e.atualizado = Date.now();
@@ -233,8 +279,8 @@
     const e = estado[par.id];
     const a = e[e.aba];
     el.querySelectorAll('[data-aba]').forEach((b) => b.classList.toggle('ativa', b.dataset.aba === e.aba));
-    el.querySelector('.erro').textContent = e.erro || '';
-    el.querySelector('.erro').hidden = !e.erro;
+    el.querySelector('.erro').textContent = e.erro || e.aviso || '';
+    el.querySelector('.erro').hidden = !(e.erro || e.aviso);
     el.querySelector('.preco').textContent = a ? fmt(par, a.preco) : '';
     const velas = e.aba === 'M1' ? e.m1 : e.m5;
     Grafico.desenhar(el.querySelector('canvas'), velas, a, { casas: par.casas });
@@ -401,13 +447,17 @@
 
   let tForex;
   let tRapido;
+  let modoAnterior = null;
   function iniciarTimers() {
     clearInterval(tForex);
     clearInterval(tRapido);
-    for (const p of PARES) estado[p.id] = { aba: estado[p.id].aba, hist: {} };
+    clearTimeout(tRetentar);
+    // trocar entre real e simulado descarta as velas; outras mudanças mantêm (não gastam créditos de novo)
+    if (modoAnterior !== config.modo) for (const p of PARES) estado[p.id] = { aba: estado[p.id].aba, hist: {} };
+    modoAnterior = config.modo;
     ciclo();
     // forex gasta créditos: respeita o intervalo escolhido
-    tForex = setInterval(() => ciclo(), config.intervalo * 1000);
+    tForex = setInterval(() => ciclo(), Math.max(config.intervalo * 1000, ESPERA_MS));
     // BTC (Binance) e o modo simulado não gastam nada: atualizam a cada 10 s
     tRapido = setInterval(() => {
       if (config.modo === 'simulado') {
