@@ -193,3 +193,27 @@ test('ZONAS: compra no suporte com 3 toques e vende na resistência', () => {
   // só 2 toques: ainda não é zona forte
   assert.equal(z.votar(caminho(105, [[100, 10], [106, 10], [100, 10], [106, 10], [100.2, 9], [100.6, 1]])).direction, null);
 });
+
+// ---------- multiplicadores ----------
+import { regrasMult, limitesMult, empateReal } from './js/multiplicador.js';
+
+test('multiplicador: alavancagens, stop/alvo em dinheiro e taxa de empate', () => {
+  // formato real do contracts_for (EUR/USD, 02/12/2026)
+  const av = [
+    { contract_category: 'callput', contract_type: 'CALL', barriers: 1 },
+    { contract_category: 'multiplier', contract_type: 'MULTUP', multiplier_range: [300, 100, 800, 200, 500] },
+    { contract_category: 'multiplier', contract_type: 'MULTDOWN', multiplier_range: [100, 200, 300, 500, 800] },
+  ];
+  assert.deepEqual(regrasMult(av), [100, 200, 300, 500, 800]);
+  assert.deepEqual(regrasMult([{ contract_category: 'callput', contract_type: 'CALL' }]), []);
+  const lim = { stop_loss: { min: '0.30', max: '10.00' }, take_profit: { min: '0.10', max: '500.00' } };
+  // US$ 10 × 100 × (0,0015 ÷ 1,08) = US$ 1,39 de stop; alvo 2 × = 2,78
+  assert.deepEqual(limitesMult({ valor: 10, multiplicador: 100, distancia: 0.0015, preco: 1.08, alvo: 2, limites: lim }), { stop: 1.39, take: 2.78, ajustado: false });
+  // stop pequeno demais sobe até o mínimo da Deriv; grande demais fica no valor apostado
+  assert.equal(limitesMult({ valor: 10, multiplicador: 100, distancia: 0.0001, preco: 1.08, limites: lim }).stop, 0.3);
+  const grande = limitesMult({ valor: 10, multiplicador: 100, distancia: 0.05, preco: 1.08, limites: lim });
+  assert.equal(grande.stop, 10); assert.equal(grande.ajustado, true);
+  // empate: ganha 2, perde 1 → 33,3%; opções com retorno 85% → 54,1%
+  assert.equal(empateReal([{ profit: 2 }, { profit: -1 }]).toFixed(3), '0.333');
+  assert.equal(empateReal([], 0.85).toFixed(3), '0.541');
+});

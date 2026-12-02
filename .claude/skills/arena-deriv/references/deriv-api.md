@@ -16,6 +16,8 @@
 | `active_symbols` | `active_symbols:'brief', contract_type:['CALL','PUT']` → `underlying_symbol`, `underlying_symbol_name`, `market` (forex / synthetic_index / basket_index…), `exchange_is_open`, `is_trading_suspended`, `pip_size` |
 | `contracts_for` | **só** `contracts_for: '<símbolo>'`. Mandar `currency` fazia a Deriv recusar e a tabela ficava toda ✗ |
 | `proposal` | `proposal:1, amount, basis:'stake', contract_type:'CALL'/'PUT', currency, duration, duration_unit, underlying_symbol` (não é `symbol`) |
+| `proposal` (multiplicador) | `proposal:1, amount, basis:'stake', contract_type:'MULTUP'/'MULTDOWN', currency, multiplier, underlying_symbol, limit_order:{stop_loss, take_profit}` (sem duração). A resposta traz `validation_params.stop_loss/take_profit {min,max}` e `limit_order.*.value` (preço do stop/alvo). Conferido na Deriv pública em 02/12/2026 |
+| `sell` | `sell: contract_id, price: 0` (a mercado). Não deu para conferir na pública (pede login antes de validar) |
 | `buy` | `buy: proposal.id, price` |
 | `proposal_open_contract` | `contract_id, subscribe:1` → `is_sold`, `status` (won/lost), `profit`, `entry_spot`, `exit_spot` |
 | `forget`, `ping` | sem segredo |
@@ -31,7 +33,7 @@ Na API nova, o `contracts_for` manda o sobe/desce com `contract_category: 'callp
 | Forex (EUR/USD, USD/JPY, AUD/CAD, USD/MXN…) | 15m a 1d | Cotação de 5m: "Trading is not offered for this duration." Nenhum contrato com vencimento abaixo de 15m no forex |
 | R_100, 1HZ100V (Volatility) | 15s a 1d | Todos os tempos da Arena valem |
 
-Categorias que existem no EUR/USD: `callput`, `callputequal` (15m), `higherlower`, `touchnotouch`, `endsinout` e `staysinout` (todas a partir de 1d) e `multiplier` (sem vencimento).
+Categorias que existem no EUR/USD: `callput`, `callputequal` (15m), `higherlower`, `touchnotouch`, `endsinout` e `staysinout` (todas a partir de 1d) e `multiplier` (sem vencimento): `multiplier_range` [100, 200, 300, 500, 800] no EUR/USD e [40, 100, 200, 300, 400] no R_100. Stop loss mínimo ~US$ 0,30 (EUR/USD ×100) e máximo = valor apostado; comissão ~US$ 0,29 por US$ 10. Multiplicador existe em 14 pares de forex, sintéticos, commodities e cripto.
 
 ## Outros cuidados
 - A WebSocket autenticada não passa pelo proxy deste sandbox. A pública passa, se aberta pelo Chromium do Playwright (`scripts/deriv-publica.cjs`).

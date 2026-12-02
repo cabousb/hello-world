@@ -75,6 +75,8 @@ td i { color: var(--fraco); font-size: 11px; }
 .so-deriv { display: none; }
 body.modo-deriv .so-deriv { display: flex; }
 body.modo-deriv .sem-deriv { display: none; }
+.so-mult { display: none; flex-direction: column; gap: 8px; }
+body.contrato-mult .so-mult { display: flex; }
 .deriv { flex-direction: column; gap: 8px; padding: 10px; border: 1px solid #23305a; border-radius: 10px; background: #0a0d18; }
 label.linha { flex-direction: row; align-items: center; gap: 6px; }
 label.linha input { width: auto; }

@@ -26,6 +26,7 @@ Responda sempre em **português do Brasil**, curto e sem jargão. Se a resposta 
 |---|---|
 | `arena/js/estrategias.js` | Indicadores; `pivos` (topos e fundos) e `zonas`; em campo `TODOS` = `ROBOS` (ZONAS, FIBONACCI, ARQUITETO); guardados `ROBOS_CLASSICOS` (11) + `CONSELHO`; `disputa(velas, { robos })` (maior nota acima da mínima, com castigo, concordância e veto); `barrarPorConsenso`; `liquidar`; velas de treino |
 | `arena/js/deriv.js` | Classe `Deriv`: REST (contas, OTP) + WebSocket; `velas`, `ativos`, `regras`, `operar`. **Trava: só conta demo** |
+| `arena/js/multiplicador.js` | `regrasMult` (alavancagens do `contracts_for`), `limitesMult` (stop/alvo em dinheiro a partir da distância em ATR, dentro do `validation_params`), `empateReal` |
 | `arena/js/duracoes.js` | `TEMPOS`, `regrasSobeDesce` (reconhece `contract_category: 'callput'`), `liberado`, `menorLiberado`, `duracaoContrato` |
 | `arena/js/filtros.js` | Horário de Brasília, janela de operação, notícias (pausam só o forex), castigo do robô teimoso |
 | `arena/js/app.js` | Tela e motor: modos Treino / Mercado real simulado (Binance) / Deriv demo; tempo do Forex e dos Sintéticos; lista de ativos agrupada com bloqueados escondidos; tabela de tempos; diário |
@@ -44,12 +45,13 @@ Responda sempre em **português do Brasil**, curto e sem jargão. Se a resposta 
 ## Estado atual (02/12/2026)
 - Deriv: Forex em **15m** (mínimo da Deriv para sobe/desce em forex; 5m é recusado), Sintéticos em **5m** (aceitam a partir de 15s). Cada grupo tem seu seletor.
 - Notícias pausam só o Forex; os Sintéticos seguem.
+- **Multiplicador (PR #26):** no modo Deriv há "Tipo de contrato": Sobe ou desce ou Multiplicador. O multiplicador usa a menor alavancagem do ativo, stop = X × ATR (padrão 1,5), alvo = Y × stop (padrão 2) e vende a mercado depois de N velas (padrão 8). Sem trava de duração: Forex em 5m funciona. Ele achou que opções binárias "não são o caminho" e escolheu este.
 - **Teste com 3 robôs (pedido dele):** em campo só ZONAS (suporte/resistência com 3+ toques), FIBONACCI (recuo de 38,2–70% sem passar de 78,6%, vela virada) e ARQUITETO (OCO 78, topo/fundo duplo 72, triângulo 65, só no rompimento fresco). Os 11 clássicos e o CONSELHO saíram da disputa, mas o código ficou: para voltar, mude `TODOS` em `estrategias.js`. Consenso agora vai de 1 a 3 (padrão 2). Placar antigo fica guardado no navegador pelos ids antigos.
 - Tudo até o PR **#23** (concordância e veto) já foi mergeado. Esta skill veio no PR seguinte. Para ver PRs abertos: `gh api "repos/cabousb/hello-world/pulls?state=open" --jq '.[]|{number,title}'`.
 - Resultados na demo foram ruins: os robôs são regras simples de análise técnica, sem garantia. Precisam acertar mais que o "Precisa para empatar" (~52–54% com payout de 87–92%). Nos Sintéticos o preço é aleatório por construção. Recomende sempre medir na demo antes de qualquer conclusão e nunca prometer lucro.
 
 ## Ideias que ele pode pedir depois
-- **Multiplicadores** da Deriv como modo novo (sem vencimento, stop loss/take profit); é o mais próximo de forex "de verdade" nessa API. Forex real mesmo é no MT5/Deriv X/cTrader, fora desta API.
+- Backtest (rodar os robôs em meses de velas antigas) para saber se alguma estratégia tem chance antes da demo. Forex real mesmo é no MT5/Deriv X/cTrader, fora desta API (ele tem o robô Fimathe no MT5).
 - Relatório de acerto por robô, ativo e horário.
 - Backend próprio (Docker na VPS onde ele roda o servidor de MU) para rodar 24 h e acompanhar pelo celular: só planejado, nada feito.
 
