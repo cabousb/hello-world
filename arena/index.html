@@ -37,13 +37,12 @@
         <label class="linha"><input id="lembrar" type="checkbox" /> Lembrar neste aparelho</label>
         <button id="conectar" class="secundario forte">Conectar conta demo</button>
         <small id="statusDeriv">Desconectado. Veja o passo a passo no README da pasta arena.</small>
-        <label>Tempo gráfico <small>(vela analisada e duração da operação)</small>
-          <select id="tempo">
-            <option value="1">1 minuto</option><option value="2">2 minutos</option><option value="3">3 minutos</option>
-            <option value="5">5 minutos</option><option value="10">10 minutos</option><option value="15">15 minutos</option>
-            <option value="30">30 minutos</option><option value="60">1 hora</option>
-          </select>
-        </label>
+        <small>Tempo gráfico de cada grupo (vela analisada e duração da operação)</small>
+        <div class="dupla">
+          <label>Forex<select id="tempoForex"><option value="1">1 minuto</option><option value="2">2 minutos</option><option value="3">3 minutos</option><option value="5">5 minutos</option><option value="10">10 minutos</option><option value="15">15 minutos</option><option value="30">30 minutos</option><option value="60">1 hora</option></select></label>
+          <label>Sintéticos<select id="tempoSint"><option value="1">1 minuto</option><option value="2">2 minutos</option><option value="3">3 minutos</option><option value="5">5 minutos</option><option value="10">10 minutos</option><option value="15">15 minutos</option><option value="30">30 minutos</option><option value="60">1 hora</option></select></label>
+        </div>
+        <small>Pausa de notícia vale só para o Forex; os Sintéticos seguem operando.</small>
       </div>
       <label>Valor por operação<input id="valor" type="number" value="10" min="1" /></label>
       <div class="dupla">

@@ -114,3 +114,4 @@ input[type="checkbox"] { width: auto; padding: 0; }
 .bloqueados .ativo { opacity: .6; }
 #listaAtivos .grupoAtivos small { font-weight: 400; letter-spacing: 0; }
 body.modo-deriv details.tempos { display: block; }
+#tabelaTempos td.escolhido { outline: 1px solid var(--azul); outline-offset: -3px; border-radius: 4px; font-weight: 700; }
