@@ -22,7 +22,24 @@ Dinheiro virtual: simulado aqui ou na conta demo da Deriv. Nenhuma conta real é
 4. No Dashboard, em **API tokens**, crie um token pessoal (PAT) com os escopos **trade** e **account_manage**. Copie na hora: ele não aparece de novo.
    (O account_manage serve para contas antigas: se a sua ainda não tiver conta demo no sistema novo, o app cria uma.)
 5. Na Arena, escolha o modo **Deriv · conta demo**, cole o App ID e o token e clique em **Conectar conta demo**.
-6. Escolha a duração (o app mostra a mínima do ativo, ex.: 1m ou 5t), o valor e ligue os robôs.
+6. Escolha o tempo gráfico do Forex (a Deriv só aceita a partir de 15m) e o dos Sintéticos (ex.: 5m), marque os ativos e ligue os robôs.
+
+## Os robôs
+
+| Robô | O que faz |
+|---|---|
+| SURFISTA | Segue a tendência (médias de 9 e 21) |
+| SNIPER | Espera o recuo dentro da tendência |
+| MURALHA | Suporte e resistência |
+| ROMPEDOR | Caça rompimentos |
+| MAESTRO | Cruzamento do MACD |
+| TERMÔMETRO | Lê o RSI (sobrecompra e sobrevenda) |
+| PÊNDULO | Estocástico |
+| ELÁSTICO | Bandas de Bollinger |
+| ÍMÃ | Volta à média |
+| FOGUETE | Pega o impulso |
+| DETETIVE | Padrões de vela |
+| CONSELHO | Vota em consenso |
 
 O token fica só no seu navegador (na aba, ou no aparelho se marcar "Lembrar"). Ele dá acesso de
 operação à sua conta Deriv inteira, então não compartilhe e apague o token no Dashboard quando não usar mais.
