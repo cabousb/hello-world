@@ -1,10 +1,10 @@
 // Arena de Estratégias: tela, motor e dados de mercado.
 // Modos: Treino (dados aleatórios), Mercado real (Binance, simulado aqui)
 // e Deriv demo (operações de verdade na conta DEMO da Deriv, dinheiro virtual).
-import { TODOS, disputa, liquidar, velasSinteticas, proximaVela } from './estrategias.js?v=4dff96e3';
-import { Deriv } from './deriv.js?v=4dff96e3';
-import { TEMPOS, nomeTempo, liberado, menorLiberado, duracaoContrato } from './duracoes.js?v=4dff96e3';
-import { minutosBrasilia, lerHora, formatarHora, lerNoticias, podeOperar, registrarParaCastigo, castigados } from './filtros.js?v=4dff96e3';
+import { TODOS, disputa, liquidar, velasSinteticas, proximaVela } from './estrategias.js?v=59f134b3';
+import { Deriv } from './deriv.js?v=59f134b3';
+import { TEMPOS, nomeTempo, liberado, menorLiberado, duracaoContrato } from './duracoes.js?v=59f134b3';
+import { minutosBrasilia, lerHora, formatarHora, lerNoticias, podeOperar, registrarParaCastigo, castigados } from './filtros.js?v=59f134b3';
 
 // ---------- dados de mercado ----------
 // Binance: cotações públicas, sem chave, liberadas para o navegador (CORS).
