@@ -16,7 +16,8 @@ export function segundos(txt) {
 // Converte as entradas de `contracts_for` (só "sobe/desce" sem barreira) em regras { tipo, min, max } em segundos.
 export function regrasSobeDesce(available = []) {
   return available
-    .filter((x) => x.contract_type === 'CALL' && !x.barrier && !(x.barriers > 0))
+    .filter((x) => x.contract_type === 'CALL' && !x.barrier && !(x.barriers > 0) && (!x.start_type || x.start_type === 'spot'))
+    // contratos com início futuro ("forward") têm outras regras: só vale o início imediato
     // sem duração máxima informada, considera sem limite
     .map((x) => ({ tipo: x.expiry_type, min: segundos(x.min_contract_duration), max: segundos(x.max_contract_duration) ?? Infinity, minTxt: x.min_contract_duration }))
     .filter((r) => r.tipo !== 'tick' && r.min !== null);

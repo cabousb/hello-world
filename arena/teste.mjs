@@ -93,6 +93,7 @@ test('durações da Deriv por tempo gráfico', () => {
     { contract_type: 'CALL', expiry_type: 'daily', min_contract_duration: '1d', max_contract_duration: '365d' },
     { contract_type: 'CALL', expiry_type: 'intraday', min_contract_duration: '1m', max_contract_duration: '1d', barrier: '+0.001' }, // Higher/Lower: ignora
     { contract_type: 'PUT', expiry_type: 'intraday', min_contract_duration: '1m', max_contract_duration: '1d' },
+    { contract_type: 'CALL', expiry_type: 'intraday', start_type: 'forward', min_contract_duration: '2m', max_contract_duration: '1d' }, // início futuro: ignora
   ]);
   assert.equal(liberado(forex, 1), false);
   assert.equal(liberado(forex, 15), true);

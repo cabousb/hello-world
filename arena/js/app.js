@@ -86,6 +86,7 @@ const st = {
   ativoAtual: ATIVOS[0],
   run: 0,
   castigo: {}, // "robô:direção" → { perdas, ate }
+  recusados: {}, // "ativo:tempo" que a Deriv recusou por duração nesta sessão
   deriv: null, // conexão com a Deriv
   ativosDeriv: null, // lista de ativos vinda da Deriv
   regras: {}, // símbolo → regras de duração de "sobe ou desce"
@@ -249,7 +250,10 @@ async function operarDeriv(v, ativo, c) {
     });
   } catch (e) {
     st.aberta = null;
-    fala('conselho', `A Deriv recusou a operação: ${e.message}`, 'Ordem recusada.');
+    // Recusa por duração: não insiste nesse ativo nesse tempo gráfico.
+    const porDuracao = /duration|duração/i.test(e.message);
+    if (porDuracao) { st.recusados[`${ativo.symbol}:${c.tempo}`] = true; listarAtivos(); mostrarTempos(); }
+    fala('conselho', `A Deriv recusou a operação em ${ativo.nome}: ${e.message}${porDuracao ? ` Não vou mais tentar ${ativo.nome} em ${nomeTempo(c.tempo)} nesta sessão.` : ''}`, 'Ordem recusada.');
     await dorme(fonte.deriv.espera);
     return;
   }
@@ -386,6 +390,7 @@ function desenhar() {
 // O ativo pode ser operado agora no tempo gráfico escolhido? (sem regras carregadas: deixa tentar)
 function podeNoTempo(a, tempo) {
   if (a.aberto === false) return false;
+  if (st.recusados[`${a.symbol}:${tempo}`]) return false;
   const r = st.regras[a.symbol];
   return r ? liberado(r, tempo) : true;
 }
@@ -404,6 +409,7 @@ function listarAtivos() {
     let etiqueta = '';
     if (modo === 'deriv') {
       if (a.aberto === false) etiqueta = '<span class="etiqueta bloq">fechado</span>';
+      else if (st.recusados[`${a.symbol}:${tempo}`]) etiqueta = `<span class="etiqueta bloq">recusado em ${nomeTempo(tempo)}</span>`;
       else if (st.regras[a.symbol]) {
         etiqueta = liberado(st.regras[a.symbol], tempo)
           ? `<span class="etiqueta ok">✓ ${nomeTempo(tempo)}</span>`
@@ -430,7 +436,7 @@ function mostrarTempos() {
   for (const a of lista) {
     if (a.mercado !== grupo) { grupo = a.mercado; linhas += `<tr class="grupo"><td colspan="${TEMPOS.length + 1}">${nomeMercado(grupo)}</td></tr>`; }
     const r = st.regras[a.symbol];
-    const cel = TEMPOS.map((t) => (r === undefined ? '<td class="nao">…</td>' : liberado(r, t) ? '<td class="sim">✓</td>' : '<td class="nao">✗</td>')).join('');
+    const cel = TEMPOS.map((t) => (r === undefined ? '<td class="nao">…</td>' : liberado(r, t) && !st.recusados[`${a.symbol}:${t}`] ? '<td class="sim">✓</td>' : '<td class="nao">✗</td>')).join('');
     linhas += `<tr class="${a.aberto ? '' : 'fechado'}"><td>${a.nome}${a.aberto ? '' : ' <i>fechado</i>'}</td>${cel}</tr>`;
   }
   $('#tabelaTempos').innerHTML = `<table><thead><tr><th>Ativo</th>${TEMPOS.map((t) => `<th${t === tempo ? ' class="sim"' : ''}>${nomeTempo(t)}</th>`).join('')}</tr></thead><tbody>${linhas}</tbody></table>`;
