@@ -41,6 +41,16 @@ Dinheiro virtual: simulado aqui ou na conta demo da Deriv. Nenhuma conta real é
 | DETETIVE | Padrões de vela |
 | CONSELHO | Vota em consenso |
 
+## Como sai a entrada
+
+Cada robô vota COMPRA, VENDA (com nota de 0 a 100) ou "—". Entra o robô de maior nota que passar da nota mínima.
+Duas opções em "Consenso dos robôs" deixam isso mais conservador:
+
+- **Concordância mínima**: só entra se pelo menos X dos 11 robôs votarem na mesma direção (contando o que entra).
+- **Veto**: não entra se Y ou mais robôs votarem na direção contrária.
+
+Quando uma regra barra a entrada, a Arena diz qual robô queria entrar e por quê.
+
 O token fica só no seu navegador (na aba, ou no aparelho se marcar "Lembrar"). Ele dá acesso de
 operação à sua conta Deriv inteira, então não compartilhe e apague o token no Dashboard quando não usar mais.
 
