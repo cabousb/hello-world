@@ -64,7 +64,7 @@ const fonte = {
     expira: 6_000, espera: 3_000, pausa: 15_000,
   },
   deriv: {
-    velas: (s) => st.deriv.velas(s, 120, cfg().tempo),
+    velas: (s) => st.deriv.velas(s, 120, tempoDoSimbolo(s)),
     espera: 10_000, pausa: 5 * 60_000,
   },
 };
@@ -107,7 +107,9 @@ const cfg = () => ({
   maxPerdas: +$('#maxPerdas').value || 3,
   payout: (+$('#payout').value || 85) / 100,
   ativos: [...document.querySelectorAll('.ativo input:checked')].map((i) => ativosDoModo().find((a) => a.symbol === i.value)).filter(Boolean),
-  tempo: +$('#tempo').value || 1, // tempo gráfico em minutos (só no modo Deriv)
+  // tempos gráficos em minutos (só no modo Deriv)
+  tempoForex: +$('#tempoForex').value || 15,
+  tempoSint: +$('#tempoSint').value || 5,
 });
 
 // Filtros de horário (lidos da tela a cada turno, salvos no navegador)
@@ -131,7 +133,10 @@ function carregarFiltros() {
   for (const id of IDS_FILTRO) if (id in o) $('#' + id)[$('#' + id).type === 'checkbox' ? 'checked' : 'value'] = o[id];
 }
 // Índices sintéticos da Deriv não têm notícia econômica.
-const eSintetico = (a) => /^(R_|1HZ)/.test(a.symbol);
+const eSintetico = (a) => a.mercado === 'synthetic_index' || /^(R_|1HZ)/.test(a.symbol);
+// Tempo gráfico do ativo no modo Deriv: um para os Sintéticos, outro para o Forex.
+const tempoDe = (a, c = cfg()) => (eSintetico(a) ? c.tempoSint : c.tempoForex);
+const tempoDoSimbolo = (s) => tempoDe(ativosDoModo('deriv').find((a) => a.symbol === s) || { symbol: s });
 
 function fala(agente, texto, titulo) {
   const r = TODOS.find((x) => x.id === agente);
@@ -173,10 +178,10 @@ async function motor(run) {
 
     // na Deriv, só os ativos abertos e que aceitam o tempo gráfico escolhido
     if (st.modo === 'deriv') {
-      const fora = ativos.filter((a) => !podeNoTempo(a, c.tempo));
-      ativos = ativos.filter((a) => podeNoTempo(a, c.tempo));
+      const fora = ativos.filter((a) => !podeNoTempo(a, tempoDe(a, c)));
+      ativos = ativos.filter((a) => podeNoTempo(a, tempoDe(a, c)));
       if (!ativos.length) {
-        fala('conselho', `Nenhum ativo marcado aceita ${nomeTempo(c.tempo)} agora${fora.length ? ` (${fora.map((a) => a.nome).join(', ')})` : ''}. Veja a tabela "Tempos liberados" e troque o tempo gráfico ou os ativos.`, 'Tempo gráfico bloqueado.');
+        fala('conselho', `Nenhum ativo marcado pode entrar agora${fora.length ? ` (${fora.map((a) => `${a.nome} em ${nomeTempo(tempoDe(a, c))}`).join(', ')})` : ''}. Veja os bloqueados na lista de ativos e troque o tempo gráfico ou os ativos.`, 'Tempo gráfico bloqueado.');
         await dorme(30_000);
         continue;
       }
@@ -236,8 +241,9 @@ async function motor(run) {
 
 // Operação de verdade na conta DEMO da Deriv: a própria Deriv calcula o resultado.
 async function operarDeriv(v, ativo, c) {
-  const ms = c.tempo * 60_000;
-  const { duracao, unidade } = duracaoContrato(c.tempo);
+  const tempo = tempoDe(ativo, c);
+  const ms = tempo * 60_000;
+  const { duracao, unidade } = duracaoContrato(tempo);
   const op = { id: Date.now(), robo: v.robo.id, symbol: ativo.symbol, nome: ativo.nome, dec: ativo.dec, direction: v.direction, amount: c.valor, abertaEm: Date.now(), nota: v.confidence, modo: 'deriv' };
   fala(v.robo.id, `Enviando a ordem para a Deriv: ${op.nome} ${lado(op.direction)} · ${brl(op.amount)}…`, 'Abrindo na conta demo.');
   let res;
@@ -245,15 +251,15 @@ async function operarDeriv(v, ativo, c) {
     res = await st.deriv.operar({ simbolo: ativo.symbol, direcao: v.direction, valor: c.valor, duracao, unidade }, (info) => {
       Object.assign(op, { openPrice: +info.preco, expiraEm: Date.now() + ms, contractId: info.contractId });
       st.aberta = op;
-      fala(v.robo.id, `Contrato ${info.contractId} aberto na Deriv: ${op.nome} ${lado(op.direction)} · ${brl(op.amount)} · paga ${brl(+info.payout)} se acertar.`, `Aguardando a Deriv fechar (${nomeTempo(c.tempo)}).`);
+      fala(v.robo.id, `Contrato ${info.contractId} aberto na Deriv: ${op.nome} ${lado(op.direction)} · ${brl(op.amount)} · paga ${brl(+info.payout)} se acertar.`, `Aguardando a Deriv fechar (${nomeTempo(tempo)}).`);
       desenhar();
     });
   } catch (e) {
     st.aberta = null;
     // Recusa por duração: não insiste nesse ativo nesse tempo gráfico.
     const porDuracao = /duration|duração/i.test(e.message);
-    if (porDuracao) { st.recusados[`${ativo.symbol}:${c.tempo}`] = true; listarAtivos(); mostrarTempos(); }
-    fala('conselho', `A Deriv recusou a operação em ${ativo.nome}: ${e.message}${porDuracao ? ` Não vou mais tentar ${ativo.nome} em ${nomeTempo(c.tempo)} nesta sessão.` : ''}`, 'Ordem recusada.');
+    if (porDuracao) { st.recusados[`${ativo.symbol}:${tempo}`] = true; listarAtivos(); mostrarTempos(); }
+    fala('conselho', `A Deriv recusou a operação em ${ativo.nome}: ${e.message}${porDuracao ? ` Não vou mais tentar ${ativo.nome} em ${nomeTempo(tempo)} nesta sessão.` : ''}`, 'Ordem recusada.');
     await dorme(fonte.deriv.espera);
     return;
   }
@@ -362,7 +368,7 @@ function desenhar() {
   const W = cv.clientWidth, H = cv.clientHeight;
   cv.width = W * dpr; cv.height = H * dpr; ctx.scale(dpr, dpr);
   ctx.clearRect(0, 0, W, H);
-  $('#ativoNome').textContent = `${st.ativoAtual.nome} · ${st.modo === 'deriv' ? nomeTempo(cfg().tempo) : '1 min'}${st.modo === 'treino' ? ' · dados de treino' : ''}`;
+  $('#ativoNome').textContent = `${st.ativoAtual.nome} · ${st.modo === 'deriv' ? nomeTempo(tempoDe(st.ativoAtual)) : '1 min'}${st.modo === 'treino' ? ' · dados de treino' : ''}`;
   const v = st.velas.slice(-60);
   if (!v.length) { ctx.fillStyle = '#5b5e6e'; ctx.font = '13px Geist, sans-serif'; ctx.fillText('O gráfico aparece quando os robôs começarem a analisar.', 16, H / 2); return; }
   const hi = Math.max(...v.map((x) => x.high)), lo = Math.min(...v.map((x) => x.low));
@@ -417,45 +423,48 @@ function listarAtivos() {
   const linha = (a, i, etiqueta = '') => `<label class="ativo"><input type="checkbox" value="${a.symbol}" ${marcado(a, i) ? 'checked' : ''}/> ${a.nome}${etiqueta}</label>`;
   if (modo !== 'deriv') { $('#listaAtivos').innerHTML = lista.map((a, i) => linha(a, i)).join(''); return; }
 
-  const tempo = +$('#tempo').value || 1;
+  const c = cfg();
   // mantém aberto o "ver bloqueados" que a pessoa abriu
   const abertos = [...document.querySelectorAll('#listaAtivos details.bloqueados[open]')].map((d) => +d.dataset.grupo);
   const grupos = [
-    { titulo: 'Forex · mercado real (seg a sex)', itens: [] },
-    { titulo: 'Sintéticos · gerados pela Deriv (24 h)', itens: [] },
+    { titulo: 'Forex · mercado real (seg a sex)', tempo: c.tempoForex, itens: [] },
+    { titulo: 'Sintéticos · gerados pela Deriv (24 h)', tempo: c.tempoSint, itens: [] },
   ];
-  lista.forEach((a, i) => grupos[eSintetico(a) || a.mercado === 'synthetic_index' ? 1 : 0].itens.push({ a, i, ...situacao(a, tempo) }));
+  lista.forEach((a, i) => { const g = grupos[eSintetico(a) ? 1 : 0]; g.itens.push({ a, i, ...situacao(a, g.tempo) }); });
   $('#listaAtivos').innerHTML = grupos.map((g) => {
-    const podem = g.itens.filter((x) => x.pode), nao = g.itens.filter((x) => !x.pode);
+    const podem = g.itens.filter((x) => x.pode), nao = g.itens.filter((x) => !x.pode), tempo = g.tempo;
     const visiveis = podem.map((x) => linha(x.a, x.i, `<span class="etiqueta ${x.motivo.startsWith('✓') ? 'ok' : ''}">${x.motivo}</span>`)).join('')
       || `<small>Nenhum pode entrar em ${nomeTempo(tempo)} agora.</small>`;
     const escondidos = nao.length
       ? `<details class="bloqueados" data-grupo="${grupos.indexOf(g)}"${abertos.includes(grupos.indexOf(g)) ? ' open' : ''}><summary>Ver ${nao.length} que não ${nao.length === 1 ? 'pode' : 'podem'} entrar em ${nomeTempo(tempo)}</summary>${nao.map((x) => linha(x.a, x.i, `<span class="etiqueta bloq">${x.motivo}</span>`)).join('')}</details>`
       : '';
-    return `<div class="grupoAtivos">${g.titulo} <small>${podem.length}/${g.itens.length}</small></div>${visiveis}${escondidos}`;
+    return `<div class="grupoAtivos">${g.titulo} <small>${nomeTempo(tempo)} · ${podem.length}/${g.itens.length}</small></div>${visiveis}${escondidos}`;
   }).join('');
 }
 $('#listaAtivos').addEventListener('change', () => {
   const marcados = [...document.querySelectorAll('.ativo input:checked')].map((i) => i.value);
   localStorage.setItem(`arena.ativos.${$('#modo').value}`, JSON.stringify(marcados));
 });
-$('#tempo').value = localStorage.getItem('arena.tempo') || '1';
-$('#tempo').onchange = () => { localStorage.setItem('arena.tempo', $('#tempo').value); listarAtivos(); mostrarTempos(); };
+for (const [id, padrao] of [['tempoForex', '15'], ['tempoSint', '5']]) {
+  $('#' + id).value = localStorage.getItem(`arena.${id}`) || padrao;
+  $('#' + id).onchange = () => { localStorage.setItem(`arena.${id}`, $('#' + id).value); listarAtivos(); mostrarTempos(); render(); };
+}
 listarAtivos();
 
 // Tabela "Tempos liberados": cada ativo × cada tempo gráfico.
 function mostrarTempos() {
   const lista = st.ativosDeriv;
   if (!lista) return;
-  const tempo = +$('#tempo').value || 1;
+  const c = cfg();
   let grupo = null, linhas = '';
   for (const a of lista) {
     if (a.mercado !== grupo) { grupo = a.mercado; linhas += `<tr class="grupo"><td colspan="${TEMPOS.length + 1}">${nomeMercado(grupo)}</td></tr>`; }
-    const r = st.regras[a.symbol];
-    const cel = TEMPOS.map((t) => (r === undefined ? '<td class="nao">…</td>' : r === null ? '<td class="nao">?</td>' : liberado(r, t) && !st.recusados[`${a.symbol}:${t}`] ? '<td class="sim">✓</td>' : '<td class="nao">✗</td>')).join('');
+    const r = st.regras[a.symbol], escolhido = tempoDe(a, c);
+    // a célula do tempo escolhido para o grupo do ativo fica destacada
+    const cel = TEMPOS.map((t) => { const d = t === escolhido ? ' escolhido' : ''; return r === undefined ? `<td class="nao${d}">…</td>` : r === null ? `<td class="nao${d}">?</td>` : liberado(r, t) && !st.recusados[`${a.symbol}:${t}`] ? `<td class="sim${d}">✓</td>` : `<td class="nao${d}">✗</td>`; }).join('');
     linhas += `<tr class="${a.aberto ? '' : 'fechado'}"><td>${a.nome}${a.aberto ? '' : ' <i>fechado</i>'}</td>${cel}</tr>`;
   }
-  $('#tabelaTempos').innerHTML = `<table><thead><tr><th>Ativo</th>${TEMPOS.map((t) => `<th${t === tempo ? ' class="sim"' : ''}>${nomeTempo(t)}</th>`).join('')}</tr></thead><tbody>${linhas}</tbody></table>${st.erroRegras ? `<small class="neg">"?" = a Deriv não respondeu as regras desse ativo: ${st.erroRegras}</small>` : ''}`;
+  $('#tabelaTempos').innerHTML = `<table><thead><tr><th>Ativo</th>${TEMPOS.map((t) => `<th>${nomeTempo(t)}</th>`).join('')}</tr></thead><tbody>${linhas}</tbody></table>${st.erroRegras ? `<small class="neg">"?" = a Deriv não respondeu as regras desse ativo: ${st.erroRegras}</small>` : ''}`;
 }
 
 // Busca na Deriv a lista de ativos e as regras de duração de cada um (aos poucos, para respeitar o limite da API).
