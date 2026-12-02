@@ -68,6 +68,6 @@ const { chromium } = require('playwright');
   await p.click('#botao'); await p.waitForTimeout(9000);
   console.log('COM NOTICIA ' + agora + ':\n' + [...new Set(vistos.filter(v => /proposal |ticks_history/.test(v)))].join('\n'));
   console.log('fala:', await p.textContent('#fala'));
-  await p.locator('.controles').screenshot({ path: 'grupos.png' });
+  await p.locator('.controles').screenshot({ path: require('path').join(require('os').tmpdir(), 'grupos.png') });
   console.log('erros', errs); await b.close();
 })();
