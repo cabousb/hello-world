@@ -32,3 +32,79 @@ test('indicadores básicos', () => {
   assert.equal(rsi(sobe).at(-1), 100);
   assert.ok(ema(sobe, 9).at(-1) > ema(sobe, 21).at(-1));
 });
+
+import { lerHora, dentroDaJanela, lerNoticias, noticiaAtiva, podeOperar, minutosBrasilia, registrarParaCastigo, castigados } from './js/filtros.js';
+
+test('janela de horário, inclusive virando a meia-noite', () => {
+  assert.equal(dentroDaJanela(lerHora('10:00'), lerHora('09:00'), lerHora('12:00')), true);
+  assert.equal(dentroDaJanela(lerHora('12:00'), lerHora('09:00'), lerHora('12:00')), false);
+  assert.equal(dentroDaJanela(lerHora('23:30'), lerHora('22:00'), lerHora('02:00')), true);
+  assert.equal(dentroDaJanela(lerHora('03:00'), lerHora('22:00'), lerHora('02:00')), false);
+  assert.equal(lerHora('25:00'), null);
+  assert.equal(minutosBrasilia(new Date('2026-12-02T13:05:00Z')), lerHora('10:05'));
+});
+
+test('notícias: pausa 15 min antes e 30 depois', () => {
+  const n = lerNoticias('10:30 Payroll\n16h00 Fed\nlixo');
+  assert.equal(n.length, 2);
+  assert.equal(noticiaAtiva(lerHora('10:14'), n), null);
+  assert.equal(noticiaAtiva(lerHora('10:15'), n).nome, 'Payroll');
+  assert.equal(noticiaAtiva(lerHora('10:59'), n).nome, 'Payroll');
+  assert.equal(noticiaAtiva(lerHora('11:00'), n), null);
+  assert.ok(noticiaAtiva(lerHora('23:50'), lerNoticias('00:05')));
+  const base = { usarJanela: false, usarNoticias: true, noticias: n, antes: 15, depois: 30 };
+  assert.deepEqual(podeOperar(lerHora('09:00'), base), { pode: true });
+  assert.equal(podeOperar(lerHora('10:40'), base).soSinteticos, true);
+  assert.equal(podeOperar(lerHora('08:00'), { ...base, usarJanela: true, inicio: lerHora('09:00'), fim: lerHora('12:00') }).pode, false);
+});
+
+test('castigo: 2 perdas seguidas do mesmo robô na mesma direção', () => {
+  const e = {}, t = 1_000_000, cfg = { perdas: 2, minutos: 15 };
+  assert.equal(registrarParaCastigo(e, { robo: 'jabuti', direction: 'PUT', result: 'perda' }, t, cfg), null);
+  // perda em outra direção ou de outro robô não soma
+  registrarParaCastigo(e, { robo: 'jabuti', direction: 'CALL', result: 'perda' }, t, cfg);
+  registrarParaCastigo(e, { robo: 'onca', direction: 'PUT', result: 'perda' }, t, cfg);
+  const c = registrarParaCastigo(e, { robo: 'jabuti', direction: 'PUT', result: 'perda' }, t, cfg);
+  assert.deepEqual(c, { chave: 'jabuti:PUT', ate: t + 15 * 60_000 });
+  assert.deepEqual(castigados(e, t + 60_000), ['jabuti:PUT']);
+  assert.deepEqual(castigados(e, t + 16 * 60_000), []);
+  // ganho zera a sequência
+  registrarParaCastigo(e, { robo: 'onca', direction: 'PUT', result: 'ganho' }, t, cfg);
+  assert.equal(registrarParaCastigo(e, { robo: 'onca', direction: 'PUT', result: 'perda' }, t, cfg), null);
+});
+
+test('disputa ignora o robô de castigo naquela direção', () => {
+  for (let s = 1; s <= 300; s++) {
+    const velas = velasSinteticas(120, 100, s);
+    const livre = disputa(velas, { notaMinima: 0 });
+    if (!livre.vencedor) continue;
+    const k = `${livre.vencedor.robo.id}:${livre.vencedor.direction}`;
+    const preso = disputa(velas, { notaMinima: 0, bloqueados: [k] });
+    assert.ok(!preso.vencedor || `${preso.vencedor.robo.id}:${preso.vencedor.direction}` !== k);
+  }
+});
+
+import { segundos, regrasSobeDesce, liberado, menorLiberado, duracaoContrato } from './js/duracoes.js';
+
+test('durações da Deriv por tempo gráfico', () => {
+  assert.equal(segundos('15m'), 900); assert.equal(segundos('1d'), 86400); assert.equal(segundos('5t'), null);
+  const forex = regrasSobeDesce([
+    { contract_type: 'CALL', expiry_type: 'intraday', min_contract_duration: '15m', max_contract_duration: '1d' },
+    { contract_type: 'CALL', expiry_type: 'daily', min_contract_duration: '1d', max_contract_duration: '365d' },
+    { contract_type: 'CALL', expiry_type: 'intraday', min_contract_duration: '1m', max_contract_duration: '1d', barrier: '+0.001' }, // Higher/Lower: ignora
+    { contract_type: 'PUT', expiry_type: 'intraday', min_contract_duration: '1m', max_contract_duration: '1d' },
+    { contract_type: 'CALL', expiry_type: 'intraday', start_type: 'forward', min_contract_duration: '2m', max_contract_duration: '1d' }, // início futuro: ignora
+  ]);
+  assert.equal(liberado(forex, 1), false);
+  assert.equal(liberado(forex, 15), true);
+  assert.equal(menorLiberado(forex), 15);
+  const sint = regrasSobeDesce([
+    { contract_type: 'CALL', expiry_type: 'tick', min_contract_duration: '1t', max_contract_duration: '10t' },
+    { contract_type: 'CALL', expiry_type: 'intraday', min_contract_duration: '1m', max_contract_duration: '1d' },
+  ]);
+  assert.equal(menorLiberado(sint), 1);
+  assert.equal(menorLiberado(regrasSobeDesce([{ contract_type: 'CALL', expiry_type: 'intraday', min_contract_duration: '1m' }])), 1);
+  assert.equal(menorLiberado([]), null);
+  assert.deepEqual(duracaoContrato(15), { duracao: 15, unidade: 'm' });
+  assert.deepEqual(duracaoContrato(60), { duracao: 1, unidade: 'h' });
+});

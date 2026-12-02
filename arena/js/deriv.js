@@ -1,3 +1,5 @@
+import { regrasSobeDesce } from './duracoes.js';
+
 // Conexão com a Deriv (API nova, developers.deriv.com), SÓ na conta demo.
 // Fluxo: token pessoal (PAT) + App ID → lista as contas (REST) → pega a conta demo
 // → pede uma senha de uso único (OTP) → abre o WebSocket da conta demo.
@@ -121,16 +123,29 @@ export class Deriv {
     this.ws?.send(JSON.stringify({ forget: id }));
   }
 
-  async velas(simbolo, quantas = 120) {
-    const r = await this.pedir({ ticks_history: simbolo, style: 'candles', granularity: 60, count: quantas, end: 'latest', adjust_start_time: 1 });
+  // `minutos`: tempo gráfico da vela (1, 2, 3, 5, 10, 15, 30 ou 60).
+  async velas(simbolo, quantas = 120, minutos = 1) {
+    const r = await this.pedir({ ticks_history: simbolo, style: 'candles', granularity: minutos * 60, count: quantas, end: 'latest', adjust_start_time: 1 });
     return (r.candles || []).map((c) => ({ t: c.epoch * 1000, open: +c.open, high: +c.high, low: +c.low, close: +c.close }));
   }
 
-  // Duração mínima de "sobe ou desce" (CALL) para o ativo, ex.: "1m", "5t", "15s".
-  async duracaoMinima(simbolo) {
+  // Ativos que oferecem "sobe ou desce", com mercado aberto ou fechado.
+  async ativos() {
+    const r = await this.pedir({ active_symbols: 'brief', contract_type: ['CALL', 'PUT'] });
+    return (r.active_symbols || []).map((a) => ({
+      symbol: a.underlying_symbol,
+      nome: a.underlying_symbol_name || a.underlying_symbol,
+      mercado: a.market,
+      sub: a.submarket,
+      aberto: a.exchange_is_open === 1 && !a.is_trading_suspended,
+      dec: Math.max(0, Math.round(-Math.log10(a.pip_size || 0.01))),
+    }));
+  }
+
+  // Regras de duração de "sobe ou desce" do ativo: [{ tipo, min, max }] em segundos.
+  async regras(simbolo) {
     const r = await this.pedir({ contracts_for: simbolo, currency: this.conta.currency });
-    const c = (r.contracts_for?.available || []).filter((x) => x.contract_type === 'CALL' && x.expiry_type !== 'daily');
-    return c.map((x) => x.min_contract_duration);
+    return regrasSobeDesce(r.contracts_for?.available);
   }
 
   // Abre uma operação "sobe (CALL) ou desce (PUT)" e espera o resultado.

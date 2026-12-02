@@ -3,6 +3,8 @@
 // e Deriv demo (operações de verdade na conta DEMO da Deriv, dinheiro virtual).
 import { TODOS, disputa, liquidar, velasSinteticas, proximaVela } from './estrategias.js';
 import { Deriv } from './deriv.js';
+import { TEMPOS, nomeTempo, liberado, menorLiberado, duracaoContrato } from './duracoes.js';
+import { minutosBrasilia, lerHora, formatarHora, lerNoticias, podeOperar, registrarParaCastigo, castigados } from './filtros.js';
 
 // ---------- dados de mercado ----------
 // Binance: cotações públicas, sem chave, liberadas para o navegador (CORS).
@@ -17,17 +19,16 @@ const ATIVOS = [
 ];
 // Deriv: forex é o mercado de verdade (fecha no fim de semana); os índices
 // "Volatility" são sintéticos, gerados pela própria Deriv e abertos 24 h.
+// Lista de reserva antes de conectar; ao conectar, a lista vem da própria Deriv.
 const ATIVOS_DERIV = [
-  { symbol: 'frxEURUSD', nome: 'Euro / Dólar', dec: 5 },
-  { symbol: 'frxGBPUSD', nome: 'Libra / Dólar', dec: 5 },
-  { symbol: 'frxUSDJPY', nome: 'Dólar / Iene', dec: 3 },
-  { symbol: 'frxAUDUSD', nome: 'Dólar Austr. / Dólar', dec: 5 },
-  { symbol: 'frxEURJPY', nome: 'Euro / Iene', dec: 3 },
-  { symbol: 'R_100', nome: 'Volatility 100 (sintético)', dec: 2 },
-  { symbol: 'R_75', nome: 'Volatility 75 (sintético)', dec: 4 },
-  { symbol: '1HZ100V', nome: 'Volatility 100 1s (sintético)', dec: 2 },
-];
-const ativosDoModo = (m = st.modo) => (m === 'deriv' ? ATIVOS_DERIV : ATIVOS);
+  ['frxEURUSD', 'EUR/USD', 5], ['frxGBPUSD', 'GBP/USD', 5], ['frxUSDJPY', 'USD/JPY', 3], ['frxAUDUSD', 'AUD/USD', 5],
+  ['frxUSDCAD', 'USD/CAD', 5], ['frxUSDCHF', 'USD/CHF', 5], ['frxNZDUSD', 'NZD/USD', 5], ['frxEURGBP', 'EUR/GBP', 5],
+  ['frxEURJPY', 'EUR/JPY', 3], ['frxGBPJPY', 'GBP/JPY', 3], ['frxAUDJPY', 'AUD/JPY', 3], ['frxEURAUD', 'EUR/AUD', 5],
+  ['frxEURCHF', 'EUR/CHF', 5], ['frxEURCAD', 'EUR/CAD', 5], ['frxGBPAUD', 'GBP/AUD', 5], ['frxAUDCAD', 'AUD/CAD', 5],
+  ['R_100', 'Volatility 100 Index', 2], ['R_75', 'Volatility 75 Index', 4], ['R_50', 'Volatility 50 Index', 4],
+  ['1HZ100V', 'Volatility 100 (1s) Index', 2],
+].map(([symbol, nome, dec]) => ({ symbol, nome, dec, mercado: symbol.startsWith('frx') ? 'forex' : 'synthetic_index', aberto: true }));
+const ativosDoModo = (m = st.modo) => (m === 'deriv' ? st.ativosDeriv || ATIVOS_DERIV : ATIVOS);
 
 async function velasReais(symbol) {
   const r = await fetch(`${BINANCE}/klines?symbol=${symbol}&interval=1m&limit=120`);
@@ -63,7 +64,7 @@ const fonte = {
     expira: 6_000, espera: 3_000, pausa: 15_000,
   },
   deriv: {
-    velas: (s) => st.deriv.velas(s),
+    velas: (s) => st.deriv.velas(s, 120, cfg().tempo),
     espera: 10_000, pausa: 5 * 60_000,
   },
 };
@@ -84,7 +85,11 @@ const st = {
   velas: [],
   ativoAtual: ATIVOS[0],
   run: 0,
+  castigo: {}, // "robô:direção" → { perdas, ate }
+  recusados: {}, // "ativo:tempo" que a Deriv recusou por duração nesta sessão
   deriv: null, // conexão com a Deriv
+  ativosDeriv: null, // lista de ativos vinda da Deriv
+  regras: {}, // símbolo → regras de duração de "sobe ou desce"
   saldoDeriv: null, // { balance, currency }
 };
 const salvar = () => localStorage.setItem('arena', JSON.stringify({ saldo: st.saldo, diario: st.diario.slice(0, 200), placar: st.placar }));
@@ -102,9 +107,31 @@ const cfg = () => ({
   maxPerdas: +$('#maxPerdas').value || 3,
   payout: (+$('#payout').value || 85) / 100,
   ativos: [...document.querySelectorAll('.ativo input:checked')].map((i) => ativosDoModo().find((a) => a.symbol === i.value)).filter(Boolean),
-  duracao: Math.max(1, +$('#duracao').value || 1),
-  unidade: $('#unidade').value,
+  tempo: +$('#tempo').value || 1, // tempo gráfico em minutos (só no modo Deriv)
 });
+
+// Filtros de horário (lidos da tela a cada turno, salvos no navegador)
+const IDS_FILTRO = ['usarJanela', 'inicio', 'fim', 'usarNoticias', 'noticias', 'antes', 'depois', 'usarCastigo', 'castigoPerdas', 'castigoMin'];
+function lerFiltros() {
+  return {
+    usarJanela: $('#usarJanela').checked, inicio: lerHora($('#inicio').value), fim: lerHora($('#fim').value),
+    usarNoticias: $('#usarNoticias').checked, noticias: lerNoticias($('#noticias').value),
+    antes: Math.max(0, +$('#antes').value || 0), depois: Math.max(0, +$('#depois').value || 0),
+    usarCastigo: $('#usarCastigo').checked,
+    castigoPerdas: Math.max(1, +$('#castigoPerdas').value || 2), castigoMin: Math.max(1, +$('#castigoMin').value || 15),
+  };
+}
+function salvarFiltros() {
+  const o = Object.fromEntries(IDS_FILTRO.map((id) => [id, $('#' + id).type === 'checkbox' ? $('#' + id).checked : $('#' + id).value]));
+  localStorage.setItem('arena.filtros', JSON.stringify(o));
+}
+function carregarFiltros() {
+  const o = JSON.parse(localStorage.getItem('arena.filtros') || 'null');
+  if (!o) return;
+  for (const id of IDS_FILTRO) if (id in o) $('#' + id)[$('#' + id).type === 'checkbox' ? 'checked' : 'value'] = o[id];
+}
+// Índices sintéticos da Deriv não têm notícia econômica.
+const eSintetico = (a) => /^(R_|1HZ)/.test(a.symbol);
 
 function fala(agente, texto, titulo) {
   const r = TODOS.find((x) => x.id === agente);
@@ -133,17 +160,40 @@ async function motor(run) {
       continue;
     }
 
+    // 0. filtros de horário (não valem no modo Treino, que usa dados aleatórios)
+    let ativos = c.ativos;
+    if (st.modo !== 'treino') {
+      const filtro = podeOperar(minutosBrasilia(), lerFiltros());
+      if (!filtro.pode) { fala('conselho', `${filtro.motivo} Os robôs esperam.`, 'Fora do horário liberado.'); await dorme(30_000); continue; }
+      if (filtro.soSinteticos) {
+        ativos = ativos.filter(eSintetico);
+        if (!ativos.length) { fala('conselho', `${filtro.motivo} Os robôs esperam.`, 'Pausa de notícia.'); await dorme(30_000); continue; }
+      }
+    }
+
+    // na Deriv, só os ativos abertos e que aceitam o tempo gráfico escolhido
+    if (st.modo === 'deriv') {
+      const fora = ativos.filter((a) => !podeNoTempo(a, c.tempo));
+      ativos = ativos.filter((a) => podeNoTempo(a, c.tempo));
+      if (!ativos.length) {
+        fala('conselho', `Nenhum ativo marcado aceita ${nomeTempo(c.tempo)} agora${fora.length ? ` (${fora.map((a) => a.nome).join(', ')})` : ''}. Veja a tabela "Tempos liberados" e troque o tempo gráfico ou os ativos.`, 'Tempo gráfico bloqueado.');
+        await dorme(30_000);
+        continue;
+      }
+    }
+
     // 1. varre os ativos e faz todos votarem em cada um
-    fala('conselho', `Varrendo ${c.ativos.length} ativo(s)…`, 'Os robôs estão analisando.');
+    fala('conselho', `Varrendo ${ativos.length} ativo(s)…`, 'Os robôs estão analisando.');
     let melhor = null;
     const falhas = [];
-    for (const a of c.ativos) {
+    for (const a of ativos) {
       let velas;
       try { velas = await f.velas(a.symbol); } catch (e) { falhas.push(`${a.nome}: ${e.message.replace(/\.$/, "")}`); continue; }
       if (velas.length < 40) { falhas.push(`${a.nome}: só ${velas.length} velas recebidas (mercado fechado?)`); continue; }
       const fechadas = st.modo === 'treino' ? velas : velas.slice(0, -1); // na Binance e na Deriv a última vela ainda está aberta
-      const r = disputa(fechadas, { notaMinima: c.notaMinima });
-      if (a === c.ativos[0] || (r.vencedor && (!melhor || r.vencedor.confidence > melhor.vencedor.confidence))) {
+      const bloqueados = lerFiltros().usarCastigo ? castigados(st.castigo, Date.now()) : [];
+      const r = disputa(fechadas, { notaMinima: c.notaMinima, bloqueados });
+      if (a === ativos[0] || (r.vencedor && (!melhor || r.vencedor.confidence > melhor.vencedor.confidence))) {
         st.votos = r.votos; st.velas = velas; st.ativoAtual = a;
       }
       if (r.vencedor && (!melhor || r.vencedor.confidence > melhor.vencedor.confidence)) melhor = { ...r, ativo: a, velas };
@@ -186,20 +236,24 @@ async function motor(run) {
 
 // Operação de verdade na conta DEMO da Deriv: a própria Deriv calcula o resultado.
 async function operarDeriv(v, ativo, c) {
-  const ms = { t: 2000, s: 1000, m: 60_000 }[c.unidade] * c.duracao;
+  const ms = c.tempo * 60_000;
+  const { duracao, unidade } = duracaoContrato(c.tempo);
   const op = { id: Date.now(), robo: v.robo.id, symbol: ativo.symbol, nome: ativo.nome, dec: ativo.dec, direction: v.direction, amount: c.valor, abertaEm: Date.now(), nota: v.confidence, modo: 'deriv' };
   fala(v.robo.id, `Enviando a ordem para a Deriv: ${op.nome} ${lado(op.direction)} · ${brl(op.amount)}…`, 'Abrindo na conta demo.');
   let res;
   try {
-    res = await st.deriv.operar({ simbolo: ativo.symbol, direcao: v.direction, valor: c.valor, duracao: c.duracao, unidade: c.unidade }, (info) => {
+    res = await st.deriv.operar({ simbolo: ativo.symbol, direcao: v.direction, valor: c.valor, duracao, unidade }, (info) => {
       Object.assign(op, { openPrice: +info.preco, expiraEm: Date.now() + ms, contractId: info.contractId });
       st.aberta = op;
-      fala(v.robo.id, `Contrato ${info.contractId} aberto na Deriv: ${op.nome} ${lado(op.direction)} · ${brl(op.amount)} · paga ${brl(+info.payout)} se acertar.`, `Aguardando a Deriv fechar (${c.duracao}${c.unidade}).`);
+      fala(v.robo.id, `Contrato ${info.contractId} aberto na Deriv: ${op.nome} ${lado(op.direction)} · ${brl(op.amount)} · paga ${brl(+info.payout)} se acertar.`, `Aguardando a Deriv fechar (${nomeTempo(c.tempo)}).`);
       desenhar();
     });
   } catch (e) {
     st.aberta = null;
-    fala('conselho', `A Deriv recusou a operação: ${e.message}`, 'Ordem recusada.');
+    // Recusa por duração: não insiste nesse ativo nesse tempo gráfico.
+    const porDuracao = /duration|duração/i.test(e.message);
+    if (porDuracao) { st.recusados[`${ativo.symbol}:${c.tempo}`] = true; listarAtivos(); mostrarTempos(); }
+    fala('conselho', `A Deriv recusou a operação em ${ativo.nome}: ${e.message}${porDuracao ? ` Não vou mais tentar ${ativo.nome} em ${nomeTempo(c.tempo)} nesta sessão.` : ''}`, 'Ordem recusada.');
     await dorme(fonte.deriv.espera);
     return;
   }
@@ -216,9 +270,15 @@ function registrar(fechada) {
   p[fechada.result === 'ganho' ? 'g' : fechada.result === 'perda' ? 'p' : 'e']++;
   st.diario.unshift(fechada);
   salvar();
+  const fc = lerFiltros();
+  const castigo = fc.usarCastigo ? registrarParaCastigo(st.castigo, fechada, Date.now(), { perdas: fc.castigoPerdas, minutos: fc.castigoMin }) : null;
   const fim = fechada.closePrice.toFixed(fechada.dec);
   const msg = fechada.result === 'ganho' ? `Fechou ${fim}: ganho de ${brl(fechada.profit)}.` : fechada.result === 'perda' ? `Fechou ${fim}: perda de ${brl(-fechada.profit)}.` : 'Preço igual ao da entrada: empate, valor devolvido.';
   fala(fechada.robo, msg, fechada.result === 'ganho' ? 'A operação fechou com ganho.' : fechada.result === 'perda' ? 'A operação fechou com perda.' : 'Empate.');
+  if (castigo) {
+    const nome = TODOS.find((r) => r.id === fechada.robo)?.name ?? fechada.robo;
+    fala('conselho', `${msg} ${nome} perdeu ${fc.castigoPerdas} seguidas em ${lado(fechada.direction)}: está de castigo nessa direção até ${new Date(castigo.ate).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}.`, 'Robô de castigo.');
+  }
   render();
 }
 
@@ -240,6 +300,13 @@ function contador() {
   const el = $('#contador');
   if (!st.aberta) { el.textContent = ''; return; }
   el.textContent = `${Math.max(0, Math.ceil((st.aberta.expiraEm - Date.now()) / 1000))}s`;
+}
+
+// Texto de castigo no cartão do robô, ex.: "castigo em VENDA ▼ até 10:45".
+function castigoDe(id) {
+  const agora = Date.now();
+  return ['CALL', 'PUT'].map((d) => st.castigo[`${id}:${d}`]).map((s, i) => (s && s.ate > agora
+    ? `<div class="castigo">castigo em ${lado(i ? 'PUT' : 'CALL')} até ${new Date(s.ate).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</div>` : '')).join('');
 }
 
 function render() {
@@ -266,7 +333,6 @@ function render() {
   $('#ops').textContent = doModo.length;
   $('#empate').textContent = `${(empate * 100).toFixed(1)}%`;
   $('#lucroTotal').textContent = brl(doModo.reduce((a, x) => a + x.profit, 0));
-
   $('#robos').innerHTML = TODOS.map((r) => {
     const v = st.votos.find((x) => x.robo.id === r.id);
     const p = st.placar[r.id] ?? { g: 0, p: 0, e: 0 };
@@ -275,6 +341,7 @@ function render() {
       <div class="nome">${r.name}<small>${r.role}</small></div>
       <div class="voto">${v?.direction ? `<b class="${v.direction}">${lado(v.direction)}</b> nota ${Math.round(v.confidence * 100)}` : '<span>—</span>'}</div>
       <div class="motivo">${v?.reason ?? 'Aguardando você ligar os robôs.'}</div>
+      ${castigoDe(r.id)}
       <div class="placar">${p.g}G · ${p.p}P ${tot ? `· ${Math.round((p.g / tot) * 100)}%` : ''}</div>
     </div>`;
   }).join('');
@@ -295,7 +362,7 @@ function desenhar() {
   const W = cv.clientWidth, H = cv.clientHeight;
   cv.width = W * dpr; cv.height = H * dpr; ctx.scale(dpr, dpr);
   ctx.clearRect(0, 0, W, H);
-  $('#ativoNome').textContent = `${st.ativoAtual.nome} · 1 min${st.modo === 'treino' ? ' · dados de treino' : ''}`;
+  $('#ativoNome').textContent = `${st.ativoAtual.nome} · ${st.modo === 'deriv' ? nomeTempo(cfg().tempo) : '1 min'}${st.modo === 'treino' ? ' · dados de treino' : ''}`;
   const v = st.velas.slice(-60);
   if (!v.length) { ctx.fillStyle = '#5b5e6e'; ctx.font = '13px Geist, sans-serif'; ctx.fillText('O gráfico aparece quando os robôs começarem a analisar.', 16, H / 2); return; }
   const hi = Math.max(...v.map((x) => x.high)), lo = Math.min(...v.map((x) => x.low));
@@ -320,10 +387,84 @@ function desenhar() {
 }
 
 // ---------- montagem ----------
-function listarAtivos() {
-  $('#listaAtivos').innerHTML = ativosDoModo($('#modo').value).map((a, i) => `<label class="ativo"><input type="checkbox" value="${a.symbol}" ${i < 3 ? 'checked' : ''}/> ${a.nome}</label>`).join('');
+// O ativo pode ser operado agora no tempo gráfico escolhido? (sem regras carregadas: deixa tentar)
+function podeNoTempo(a, tempo) {
+  if (a.aberto === false) return false;
+  if (st.recusados[`${a.symbol}:${tempo}`]) return false;
+  const r = st.regras[a.symbol];
+  return r ? liberado(r, tempo) : true;
 }
+const nomeMercado = (m) => (m === 'forex' ? 'Forex' : m === 'synthetic_index' ? 'Sintéticos (gerados pela Deriv, 24 h)' : m || 'Outros');
+
+// Lista de ativos com a marcação salva por modo; no modo Deriv mostra se o tempo gráfico é aceito.
+function listarAtivos() {
+  const modo = $('#modo').value, lista = ativosDoModo(modo);
+  const salvos = JSON.parse(localStorage.getItem(`arena.ativos.${modo}`) || 'null');
+  const marcado = (a, i) => (salvos ? salvos.includes(a.symbol) : i < 3);
+  const tempo = +$('#tempo').value || 1;
+  let grupo = null;
+  $('#listaAtivos').innerHTML = lista.map((a, i) => {
+    let cab = '';
+    if (modo === 'deriv' && a.mercado !== grupo) { grupo = a.mercado; cab = `<div class="grupoAtivos">${nomeMercado(grupo)}</div>`; }
+    let etiqueta = '';
+    if (modo === 'deriv') {
+      if (a.aberto === false) etiqueta = '<span class="etiqueta bloq">fechado</span>';
+      else if (st.recusados[`${a.symbol}:${tempo}`]) etiqueta = `<span class="etiqueta bloq">recusado em ${nomeTempo(tempo)}</span>`;
+      else if (st.regras[a.symbol]) {
+        etiqueta = liberado(st.regras[a.symbol], tempo)
+          ? `<span class="etiqueta ok">✓ ${nomeTempo(tempo)}</span>`
+          : `<span class="etiqueta bloq">mín. ${menorLiberado(st.regras[a.symbol]) ? nomeTempo(menorLiberado(st.regras[a.symbol])) : '—'}</span>`;
+      }
+    }
+    return `${cab}<label class="ativo"><input type="checkbox" value="${a.symbol}" ${marcado(a, i) ? 'checked' : ''}/> ${a.nome}${etiqueta}</label>`;
+  }).join('');
+}
+$('#listaAtivos').addEventListener('change', () => {
+  const marcados = [...document.querySelectorAll('.ativo input:checked')].map((i) => i.value);
+  localStorage.setItem(`arena.ativos.${$('#modo').value}`, JSON.stringify(marcados));
+});
+$('#tempo').value = localStorage.getItem('arena.tempo') || '1';
+$('#tempo').onchange = () => { localStorage.setItem('arena.tempo', $('#tempo').value); listarAtivos(); mostrarTempos(); };
 listarAtivos();
+
+// Tabela "Tempos liberados": cada ativo × cada tempo gráfico.
+function mostrarTempos() {
+  const lista = st.ativosDeriv;
+  if (!lista) return;
+  const tempo = +$('#tempo').value || 1;
+  let grupo = null, linhas = '';
+  for (const a of lista) {
+    if (a.mercado !== grupo) { grupo = a.mercado; linhas += `<tr class="grupo"><td colspan="${TEMPOS.length + 1}">${nomeMercado(grupo)}</td></tr>`; }
+    const r = st.regras[a.symbol];
+    const cel = TEMPOS.map((t) => (r === undefined ? '<td class="nao">…</td>' : liberado(r, t) && !st.recusados[`${a.symbol}:${t}`] ? '<td class="sim">✓</td>' : '<td class="nao">✗</td>')).join('');
+    linhas += `<tr class="${a.aberto ? '' : 'fechado'}"><td>${a.nome}${a.aberto ? '' : ' <i>fechado</i>'}</td>${cel}</tr>`;
+  }
+  $('#tabelaTempos').innerHTML = `<table><thead><tr><th>Ativo</th>${TEMPOS.map((t) => `<th${t === tempo ? ' class="sim"' : ''}>${nomeTempo(t)}</th>`).join('')}</tr></thead><tbody>${linhas}</tbody></table>`;
+}
+
+// Busca na Deriv a lista de ativos e as regras de duração de cada um (aos poucos, para respeitar o limite da API).
+async function carregarTempos() {
+  if (!st.deriv?.ws) return;
+  $('#atualizarTempos').disabled = true;
+  try {
+    const todos = await st.deriv.ativos();
+    const ordem = (a) => (a.mercado === 'forex' ? 0 : a.mercado === 'synthetic_index' ? 1 : 2);
+    st.ativosDeriv = todos.filter((a) => a.mercado === 'forex' || a.mercado === 'synthetic_index')
+      .sort((a, b) => ordem(a) - ordem(b) || a.nome.localeCompare(b.nome));
+    listarAtivos(); mostrarTempos();
+    for (const a of st.ativosDeriv) {
+      try { st.regras[a.symbol] = await st.deriv.regras(a.symbol); } catch { st.regras[a.symbol] = []; }
+      mostrarTempos();
+      await dorme(300);
+    }
+    listarAtivos();
+  } catch (e) {
+    $('#tabelaTempos').innerHTML = `<small class="neg">Não consegui buscar os ativos: ${e.message}</small>`;
+  }
+  $('#atualizarTempos').disabled = false;
+}
+$('#atualizarTempos').onclick = carregarTempos;
+
 $('#modo').onchange = () => {
   st.modo = $('#modo').value;
   st.ativoAtual = ativosDoModo()[0]; st.velas = []; st.votos = [];
@@ -350,9 +491,7 @@ $('#conectar').onclick = async () => {
     const conta = await st.deriv.conectar();
     statusDeriv(`Conectado à conta demo ${conta.account_id} (${conta.currency}).`);
     $('#conectar').textContent = 'Desconectar';
-    // avisa a duração mínima do primeiro ativo marcado
-    const primeiro = cfg().ativos[0];
-    if (primeiro) st.deriv.duracaoMinima(primeiro.symbol).then((d) => d.length && statusDeriv(`Conectado à conta demo ${conta.account_id}. Duração mínima em ${primeiro.nome}: ${[...new Set(d)].join(', ')}.`)).catch(() => {});
+    carregarTempos(); // lista de ativos e tempos liberados, em segundo plano
   } catch (e) {
     st.deriv = null;
     statusDeriv(e.message, true);
@@ -360,6 +499,8 @@ $('#conectar').onclick = async () => {
   $('#conectar').disabled = false;
   render();
 };
+carregarFiltros();
+document.querySelectorAll('.filtros').forEach((el) => { el.addEventListener('change', salvarFiltros); el.addEventListener('input', salvarFiltros); });
 $('#botao').onclick = () => (st.ligado ? desligar() : ligar());
 $('#zerar').onclick = () => {
   if (st.ligado || !confirm('Zerar a conta de treino? O saldo volta a R$ 10.000 e o diário é apagado.')) return;
