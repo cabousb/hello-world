@@ -13,11 +13,14 @@ export function segundos(txt) {
   return mult ? +m[1] * mult : null;
 }
 
-// Converte as entradas de `contracts_for` (só "sobe/desce" sem barreira) em regras { tipo, min, max } em segundos.
+// Converte as entradas de `contracts_for` do "sobe ou desce" em regras { tipo, min, max } em segundos.
+// Na API nova o "sobe ou desce" vem com contract_category "callput" e uma barreira de exemplo (barriers: 1);
+// "maior/menor que" vem separado, como "higherlower". Sem categoria (API antiga), vale a regra antiga: sem barreira.
 export function regrasSobeDesce(available = []) {
   return available
-    .filter((x) => x.contract_type === 'CALL' && !x.barrier && !(x.barriers > 0) && (!x.start_type || x.start_type === 'spot'))
+    .filter((x) => x.contract_type === 'CALL' && (x.contract_category ? x.contract_category === 'callput' : !x.barrier && !(x.barriers > 0)))
     // contratos com início futuro ("forward") têm outras regras: só vale o início imediato
+    .filter((x) => !x.start_type || x.start_type === 'spot')
     // sem duração máxima informada, considera sem limite
     .map((x) => ({ tipo: x.expiry_type, min: segundos(x.min_contract_duration), max: segundos(x.max_contract_duration) ?? Infinity, minTxt: x.min_contract_duration }))
     .filter((r) => r.tipo !== 'tick' && r.min !== null);

@@ -105,6 +105,15 @@ test('durações da Deriv por tempo gráfico', () => {
   assert.equal(menorLiberado(sint), 1);
   assert.equal(menorLiberado(regrasSobeDesce([{ contract_type: 'CALL', expiry_type: 'intraday', min_contract_duration: '1m' }])), 1);
   assert.equal(menorLiberado([]), null);
+  // formato real da API nova (resposta da Deriv para frxEURUSD e R_100 em 02/12/2026)
+  const real = (min, cat = 'callput') => ({ barrier: '+0.00037', barriers: 1, contract_category: cat, contract_type: 'CALL', expiry_type: 'intraday', min_contract_duration: min, max_contract_duration: '1d' });
+  const eurusd = regrasSobeDesce([
+    { barrier: '1.08880', barriers: 1, contract_category: 'callput', contract_type: 'CALL', expiry_type: 'daily', min_contract_duration: '1d', max_contract_duration: '365d' },
+    real('15m'), real('1m', 'higherlower'), real('1m', 'callputequal'),
+  ]);
+  assert.equal(liberado(eurusd, 5), false);
+  assert.equal(menorLiberado(eurusd), 15);
+  assert.equal(menorLiberado(regrasSobeDesce([real('15s')])), 1);
   assert.deepEqual(duracaoContrato(15), { duracao: 15, unidade: 'm' });
   assert.deepEqual(duracaoContrato(60), { duracao: 1, unidade: 'h' });
 });
