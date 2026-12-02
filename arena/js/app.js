@@ -1,10 +1,10 @@
 // Arena de Estratégias: tela, motor e dados de mercado.
 // Modos: Treino (dados aleatórios), Mercado real (Binance, simulado aqui)
 // e Deriv demo (operações de verdade na conta DEMO da Deriv, dinheiro virtual).
-import { TODOS, disputa, liquidar, velasSinteticas, proximaVela } from './estrategias.js?v=59f134b3';
-import { Deriv } from './deriv.js?v=59f134b3';
-import { TEMPOS, nomeTempo, liberado, menorLiberado, duracaoContrato } from './duracoes.js?v=59f134b3';
-import { minutosBrasilia, lerHora, formatarHora, lerNoticias, podeOperar, registrarParaCastigo, castigados } from './filtros.js?v=59f134b3';
+import { TODOS, disputa, liquidar, velasSinteticas, proximaVela } from './estrategias.js?v=26076b14';
+import { Deriv } from './deriv.js?v=26076b14';
+import { TEMPOS, nomeTempo, liberado, menorLiberado, duracaoContrato } from './duracoes.js?v=26076b14';
+import { minutosBrasilia, lerHora, formatarHora, lerNoticias, podeOperar, registrarParaCastigo, castigados } from './filtros.js?v=26076b14';
 
 // ---------- dados de mercado ----------
 // Binance: cotações públicas, sem chave, liberadas para o navegador (CORS).
@@ -122,8 +122,8 @@ function lerFiltros() {
     usarCastigo: $('#usarCastigo').checked,
     castigoPerdas: Math.max(1, +$('#castigoPerdas').value || 2), castigoMin: Math.max(1, +$('#castigoMin').value || 15),
     // consenso: 0 = desligado
-    concordancia: $('#usarConcordancia').checked ? Math.min(11, Math.max(1, +$('#concordancia').value || 4)) : 0,
-    veto: $('#usarVeto').checked ? Math.min(11, Math.max(1, +$('#veto').value || 3)) : 0,
+    concordancia: $('#usarConcordancia').checked ? Math.min(TODOS.length, Math.max(1, +$('#concordancia').value || 2)) : 0,
+    veto: $('#usarVeto').checked ? Math.min(TODOS.length, Math.max(1, +$('#veto').value || 2)) : 0,
   };
 }
 function salvarFiltros() {

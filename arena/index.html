@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=59f134b3" />
+  <link rel="stylesheet" href="style.css?v=26076b14" />
 </head>
 <body>
   <header>
@@ -82,10 +82,10 @@
       <details class="filtros" open>
         <summary>Consenso dos robôs</summary>
         <label class="linha"><input id="usarConcordancia" type="checkbox" /> Concordância mínima</label>
-        <label>Robôs na mesma direção (contando o que entra)<input id="concordancia" type="number" value="4" min="1" max="11" /></label>
+        <label>Robôs na mesma direção (contando o que entra)<input id="concordancia" type="number" value="2" min="1" max="3" /></label>
         <label class="linha"><input id="usarVeto" type="checkbox" /> Veto</label>
-        <label>Não entra se votarem contra pelo menos<input id="veto" type="number" value="3" min="1" max="11" /></label>
-        <small>Contam os votos dos 11 robôs (o Conselho só resume os outros). Quem diz "—" não conta nem a favor nem contra. Desligado, vale a regra antiga: entra o robô de maior nota.</small>
+        <label>Não entra se votarem contra pelo menos<input id="veto" type="number" value="2" min="1" max="3" /></label>
+        <small>Contam os votos dos 3 robôs em campo. Quem diz "—" não conta nem a favor nem contra. Desligado, vale a regra antiga: entra o robô de maior nota.</small>
       </details>
       <button id="botao">LIGAR OS ROBÔS</button>
       <button id="zerar" class="secundario sem-deriv">Zerar conta de treino</button>
@@ -93,7 +93,7 @@
 
     <section class="painel mesa">
       <div class="topo"><h2 id="titulo">Ligue os robôs para começar.</h2><span id="contador"></span></div>
-      <div id="fala" class="fala"><span class="tag" style="--c:#d9dbe8">ARENA</span> Escolha o valor e ligue: os 12 robôs disputam quem opera.</div>
+      <div id="fala" class="fala"><span class="tag" style="--c:#d9dbe8">ARENA</span> Escolha o valor e ligue: os robôs disputam quem opera.</div>
       <div class="grafico"><span id="ativoNome"></span><canvas id="grafico"></canvas></div>
       <div class="numeros">
         <div><small>Taxa de acerto</small><b id="taxa">—</b></div>
@@ -110,7 +110,7 @@
     </section>
 
     <section class="painel time">
-      <h2>Os 12 robôs</h2>
+      <h2>Os robôs em campo</h2>
       <div id="robos" class="robos"></div>
     </section>
 
@@ -125,6 +125,6 @@
     </section>
   </main>
 
-  <script type="module" src="js/app.js?v=59f134b3"></script>
+  <script type="module" src="js/app.js?v=26076b14"></script>
 </body>
 </html>
