@@ -1,4 +1,5 @@
-import { regrasSobeDesce } from './duracoes.js?v=26076b14';
+import { regrasSobeDesce } from './duracoes.js?v=01e2f443';
+import { regrasMult, limitesMult } from './multiplicador.js?v=01e2f443';
 
 // Conexão com a Deriv (API nova, developers.deriv.com), SÓ na conta demo.
 // Fluxo: token pessoal (PAT) + App ID → lista as contas (REST) → pega a conta demo
@@ -129,9 +130,9 @@ export class Deriv {
     return (r.candles || []).map((c) => ({ t: c.epoch * 1000, open: +c.open, high: +c.high, low: +c.low, close: +c.close }));
   }
 
-  // Ativos que oferecem "sobe ou desce", com mercado aberto ou fechado.
+  // Ativos que oferecem "sobe ou desce" ou multiplicador, com mercado aberto ou fechado.
   async ativos() {
-    const r = await this.pedir({ active_symbols: 'brief', contract_type: ['CALL', 'PUT'] });
+    const r = await this.pedir({ active_symbols: 'brief', contract_type: ['CALL', 'PUT', 'MULTUP', 'MULTDOWN'] });
     return (r.active_symbols || []).map((a) => ({
       symbol: a.underlying_symbol,
       nome: a.underlying_symbol_name || a.underlying_symbol,
@@ -142,10 +143,11 @@ export class Deriv {
     }));
   }
 
-  // Regras de duração de "sobe ou desce" do ativo: [{ tipo, min, max }] em segundos.
+  // Regras do ativo: durações do "sobe ou desce" ([{ tipo, min, max }] em segundos) e alavancagens do multiplicador.
   async regras(simbolo) {
     const r = await this.pedir({ contracts_for: simbolo }); // a API nova só aceita o símbolo aqui
-    return regrasSobeDesce(r.contracts_for?.available);
+    const av = r.contracts_for?.available;
+    return { sobeDesce: regrasSobeDesce(av), mult: regrasMult(av) };
   }
 
   // Abre uma operação "sobe (CALL) ou desce (PUT)" e espera o resultado.
@@ -176,6 +178,45 @@ export class Deriv {
       this.pedir({ proposal_open_contract: 1, contract_id: buy.contract_id, subscribe: 1 }, ver)
         .then((m) => { subId = m.subscription?.id; ver(m); })
         .catch(erro);
+    });
+  }
+
+  // Multiplicador: COMPRA = MULTUP, VENDA = MULTDOWN. Sem vencimento: fecha no stop loss, no take profit,
+  // no stop out ou quando a Arena vende depois de `fecharEmMs`.
+  // `distancia`: quanto o preço pode andar contra até o stop (ex.: 1,5 × ATR).
+  async operarMult({ simbolo, direcao, valor, multiplicador, distancia, alvo, fecharEmMs }, aoAbrir = () => {}) {
+    const moeda = this.conta.currency;
+    const base = { proposal: 1, amount: valor, basis: 'stake', contract_type: direcao === 'CALL' ? 'MULTUP' : 'MULTDOWN', currency: moeda, multiplier: multiplicador, underlying_symbol: simbolo };
+    // 1ª cotação sem stop: traz o preço e os limites de stop loss/take profit aceitos agora
+    const { proposal: p0 } = await this.pedir(base);
+    const lim = limitesMult({ valor, multiplicador, distancia, preco: +p0.spot, alvo, limites: p0.validation_params });
+    const { proposal } = await this.pedir({ ...base, limit_order: { stop_loss: lim.stop, take_profit: lim.take } });
+    const { buy } = await this.pedir({ buy: proposal.id, price: valor });
+    const lo = proposal.limit_order || {};
+    aoAbrir({ contractId: buy.contract_id, preco: proposal.spot, stop: lim.stop, take: lim.take, ajustado: lim.ajustado, precoStop: +lo.stop_loss?.value, precoAlvo: +lo.take_profit?.value });
+
+    return new Promise((ok, erro) => {
+      let subId = null, fim = false;
+      // tempo máximo: vende a mercado (price 0) se nem o stop nem o alvo foram atingidos
+      const relogio = setTimeout(() => { if (!fim) this.pedir({ sell: buy.contract_id, price: 0 }).catch(() => {}); }, fecharEmMs);
+      const ver = (m) => {
+        const c = m.proposal_open_contract;
+        if (!c || !c.is_sold || fim) return;
+        fim = true;
+        clearTimeout(relogio);
+        if (subId) this.esquecer(subId);
+        const profit = +c.profit;
+        ok({
+          result: profit > 0 ? 'ganho' : profit < 0 ? 'perda' : 'empate',
+          profit,
+          openPrice: +(c.entry_spot ?? proposal.spot),
+          closePrice: +(c.exit_spot ?? c.sell_spot ?? c.current_spot ?? proposal.spot),
+          contractId: buy.contract_id,
+        });
+      };
+      this.pedir({ proposal_open_contract: 1, contract_id: buy.contract_id, subscribe: 1 }, ver)
+        .then((m) => { subId = m.subscription?.id; ver(m); })
+        .catch((e) => { clearTimeout(relogio); erro(e); });
     });
   }
 }

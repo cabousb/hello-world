@@ -1,10 +1,11 @@
 // Arena de Estratégias: tela, motor e dados de mercado.
 // Modos: Treino (dados aleatórios), Mercado real (Binance, simulado aqui)
 // e Deriv demo (operações de verdade na conta DEMO da Deriv, dinheiro virtual).
-import { TODOS, disputa, liquidar, velasSinteticas, proximaVela } from './estrategias.js?v=26076b14';
-import { Deriv } from './deriv.js?v=26076b14';
-import { TEMPOS, nomeTempo, liberado, menorLiberado, duracaoContrato } from './duracoes.js?v=26076b14';
-import { minutosBrasilia, lerHora, formatarHora, lerNoticias, podeOperar, registrarParaCastigo, castigados } from './filtros.js?v=26076b14';
+import { TODOS, disputa, liquidar, velasSinteticas, proximaVela, atr } from './estrategias.js?v=01e2f443';
+import { empateReal } from './multiplicador.js?v=01e2f443';
+import { Deriv } from './deriv.js?v=01e2f443';
+import { TEMPOS, nomeTempo, liberado, menorLiberado, duracaoContrato } from './duracoes.js?v=01e2f443';
+import { minutosBrasilia, lerHora, formatarHora, lerNoticias, podeOperar, registrarParaCastigo, castigados } from './filtros.js?v=01e2f443';
 
 // ---------- dados de mercado ----------
 // Binance: cotações públicas, sem chave, liberadas para o navegador (CORS).
@@ -90,6 +91,7 @@ const st = {
   deriv: null, // conexão com a Deriv
   ativosDeriv: null, // lista de ativos vinda da Deriv
   regras: {}, // símbolo → regras de duração de "sobe ou desce"
+  mults: {}, // símbolo → alavancagens do multiplicador ([] = não tem)
   saldoDeriv: null, // { balance, currency }
 };
 const salvar = () => localStorage.setItem('arena', JSON.stringify({ saldo: st.saldo, diario: st.diario.slice(0, 200), placar: st.placar }));
@@ -110,7 +112,13 @@ const cfg = () => ({
   // tempos gráficos em minutos (só no modo Deriv)
   tempoForex: +$('#tempoForex').value || 15,
   tempoSint: +$('#tempoSint').value || 5,
+  // tipo de contrato na Deriv: 'opcoes' (sobe ou desce) ou 'mult' (multiplicador com stop e alvo)
+  contrato: $('#contrato').value,
+  stopAtr: Math.max(0.2, +$('#stopAtr').value || 1.5),
+  alvo: Math.max(0.2, +$('#alvo').value || 2),
+  fecharVelas: Math.max(1, Math.round(+$('#fecharVelas').value || 8)),
 });
+const naMult = (c = cfg()) => st.modo === 'deriv' && c.contrato === 'mult';
 
 // Filtros de horário (lidos da tela a cada turno, salvos no navegador)
 const IDS_FILTRO = ['usarJanela', 'inicio', 'fim', 'usarNoticias', 'noticias', 'antes', 'depois', 'usarCastigo', 'castigoPerdas', 'castigoMin', 'usarConcordancia', 'concordancia', 'usarVeto', 'veto'];
@@ -232,7 +240,7 @@ async function motor(run) {
     fala(v.robo.id, `${v.reason} Nota ${Math.round(v.confidence * 100)}.`, `${v.robo.name} venceu a disputa.`);
     await dorme(1200);
     if (!vivo()) return;
-    if (st.modo === 'deriv') { await operarDeriv(v, melhor.ativo, c); continue; }
+    if (st.modo === 'deriv') { await (c.contrato === 'mult' ? operarMult(v, melhor.ativo, c, melhor.velas) : operarDeriv(v, melhor.ativo, c)); continue; }
     let openPrice;
     try { openPrice = await f.preco(melhor.ativo.symbol); } catch (e) { fala('conselho', `Falha ao pegar o preço: ${e.message}`); await dorme(f.espera); continue; }
     const op = { id: Date.now(), robo: v.robo.id, symbol: melhor.ativo.symbol, nome: melhor.ativo.nome, dec: melhor.ativo.dec, direction: v.direction, amount: c.valor, openPrice, abertaEm: Date.now(), expiraEm: Date.now() + f.expira, nota: v.confidence };
@@ -276,6 +284,38 @@ async function operarDeriv(v, ativo, c) {
   registrar({ ...op, ...res });
 }
 
+// Multiplicador na conta DEMO da Deriv: stop a X ATRs do preço, alvo = Y × o stop, e venda depois de N velas.
+async function operarMult(v, ativo, c, velas) {
+  const tempo = tempoDe(ativo, c);
+  const alavancagens = st.mults[ativo.symbol];
+  const mult = alavancagens?.[0]; // a menor alavancagem que o ativo aceita (menos risco)
+  if (!mult) {
+    fala('conselho', `${ativo.nome} não tem multiplicador (ou as regras ainda não chegaram). Espere a lista carregar ou escolha outro ativo.`, 'Sem multiplicador.');
+    await dorme(fonte.deriv.espera);
+    return;
+  }
+  const fechadas = velas.slice(0, -1);
+  const distancia = c.stopAtr * atr(fechadas).at(-1);
+  const ms = c.fecharVelas * tempo * 60_000;
+  const op = { id: Date.now(), robo: v.robo.id, symbol: ativo.symbol, nome: ativo.nome, dec: ativo.dec, direction: v.direction, amount: c.valor, abertaEm: Date.now(), nota: v.confidence, modo: 'deriv', tipo: 'mult', mult };
+  fala(v.robo.id, `Enviando para a Deriv: ${op.nome} ${lado(op.direction)} · ${brl(op.amount)} × ${mult}…`, 'Abrindo multiplicador na conta demo.');
+  let res;
+  try {
+    res = await st.deriv.operarMult({ simbolo: ativo.symbol, direcao: v.direction, valor: c.valor, multiplicador: mult, distancia, alvo: c.alvo, fecharEmMs: ms }, (info) => {
+      Object.assign(op, { openPrice: +info.preco, expiraEm: Date.now() + ms, contractId: info.contractId, stop: info.stop, take: info.take, precoStop: info.precoStop, precoAlvo: info.precoAlvo });
+      st.aberta = op;
+      fala(v.robo.id, `Contrato ${info.contractId} aberto: ${op.nome} ${lado(op.direction)} · ${brl(op.amount)} × ${mult}. Stop: perde ${brl(info.stop)}${info.precoStop ? ` (em ${info.precoStop.toFixed(op.dec)})` : ''}. Alvo: ganha ${brl(info.take)}${info.precoAlvo ? ` (em ${info.precoAlvo.toFixed(op.dec)})` : ''}.${info.ajustado ? ' O stop foi ajustado aos limites da Deriv.' : ''} Fecho sozinho em ${c.fecharVelas} velas se nenhum for atingido.`, 'Multiplicador aberto: esperando o stop, o alvo ou o tempo.');
+      desenhar();
+    });
+  } catch (e) {
+    st.aberta = null;
+    fala('conselho', `A Deriv recusou o multiplicador em ${ativo.nome}: ${e.message}`, 'Ordem recusada.');
+    await dorme(fonte.deriv.espera);
+    return;
+  }
+  registrar({ ...op, ...res });
+}
+
 // Guarda o resultado no diário, no placar do robô e na sessão.
 function registrar(fechada) {
   st.aberta = null;
@@ -288,7 +328,7 @@ function registrar(fechada) {
   salvar();
   const fc = lerFiltros();
   const castigo = fc.usarCastigo ? registrarParaCastigo(st.castigo, fechada, Date.now(), { perdas: fc.castigoPerdas, minutos: fc.castigoMin }) : null;
-  const fim = fechada.closePrice.toFixed(fechada.dec);
+  const fim = (fechada.closePrice ?? fechada.openPrice ?? 0).toFixed(fechada.dec);
   const msg = fechada.result === 'ganho' ? `Fechou ${fim}: ganho de ${brl(fechada.profit)}.` : fechada.result === 'perda' ? `Fechou ${fim}: perda de ${brl(-fechada.profit)}.` : 'Preço igual ao da entrada: empate, valor devolvido.';
   fala(fechada.robo, msg, fechada.result === 'ganho' ? 'A operação fechou com ganho.' : fechada.result === 'perda' ? 'A operação fechou com perda.' : 'Empate.');
   if (castigo) {
@@ -330,6 +370,7 @@ function render() {
   $('#rotuloSaldo').textContent = naDeriv ? `Conta demo Deriv${st.deriv?.conta ? ` · ${st.deriv.conta.account_id}` : ''}` : 'Conta de treino';
   $('#saldo').textContent = naDeriv ? (st.saldoDeriv ? brl(+st.saldoDeriv.balance) : 'desconectado') : brl(st.saldo);
   document.body.classList.toggle('modo-deriv', naDeriv);
+  document.body.classList.toggle('contrato-mult', naDeriv && $('#contrato').value === 'mult');
   $('#sessao').textContent = brl(st.lucroSessao);
   $('#sessao').className = st.lucroSessao >= 0 ? 'pos' : 'neg';
   $('#botao').textContent = st.ligado ? 'DESLIGAR' : 'LIGAR OS ROBÔS';
@@ -343,8 +384,8 @@ function render() {
   const ganhos = d.filter((x) => x.result === 'ganho');
   const g = ganhos.length;
   // na Deriv o retorno vem de cada contrato; nos outros modos, do campo "Retorno"
-  const payout = naDeriv && g ? ganhos.reduce((a, x) => a + x.profit / x.amount, 0) / g : cfg().payout;
-  const empate = 1 / (1 + payout);
+  // na Deriv: pelo ganho e perda médios de verdade (no multiplicador a perda é o stop, não o valor todo)
+  const empate = naDeriv ? empateReal(d, g ? ganhos.reduce((a, x) => a + x.profit / x.amount, 0) / g : 0.87) : 1 / (1 + cfg().payout);
   $('#taxa').textContent = d.length ? `${((g / d.length) * 100).toFixed(1)}%` : '—';
   $('#ops').textContent = doModo.length;
   $('#empate').textContent = `${(empate * 100).toFixed(1)}%`;
@@ -365,9 +406,9 @@ function render() {
   $('#diario').innerHTML = st.diario.slice(0, 50).map((o) => `<tr class="${o.result}">
       <td>${new Date(o.abertaEm).toLocaleTimeString('pt-BR')}</td>
       <td>${TODOS.find((r) => r.id === o.robo)?.name ?? o.robo}</td>
-      <td>${o.nome} <i>${o.modo === 'deriv' ? 'Deriv demo' : o.modo === 'real' ? 'simulado' : 'treino'}</i></td>
+      <td>${o.nome} <i>${o.modo === 'deriv' ? (o.tipo === 'mult' ? `Deriv demo · ×${o.mult}` : 'Deriv demo') : o.modo === 'real' ? 'simulado' : 'treino'}</i></td>
       <td class="${o.direction}">${lado(o.direction)}</td>
-      <td>${o.openPrice.toFixed(o.dec)} → ${o.closePrice.toFixed(o.dec)}</td>
+      <td>${(o.openPrice ?? 0).toFixed(o.dec)} → ${(o.closePrice ?? 0).toFixed(o.dec)}</td>
       <td>${brl(o.profit)}</td></tr>`).join('') || '<tr><td colspan="6" class="vazio">Nenhuma operação ainda.</td></tr>';
   desenhar();
 }
@@ -406,6 +447,7 @@ function desenhar() {
 // O ativo pode ser operado agora no tempo gráfico escolhido? (sem regras carregadas: deixa tentar)
 function podeNoTempo(a, tempo) {
   if (a.aberto === false) return false;
+  if (naMult()) return st.mults[a.symbol] === undefined || st.mults[a.symbol] === null || st.mults[a.symbol].length > 0; // sem vencimento: qualquer tempo serve
   if (st.recusados[`${a.symbol}:${tempo}`]) return false;
   const r = st.regras[a.symbol];
   return r ? liberado(r, tempo) : true;
@@ -415,6 +457,12 @@ const nomeMercado = (m) => (m === 'forex' ? 'Forex' : m === 'synthetic_index' ? 
 // Situação do ativo no tempo gráfico escolhido (modo Deriv): pode entrar, está esperando as regras, ou o motivo do bloqueio.
 function situacao(a, tempo) {
   if (a.aberto === false) return { pode: false, motivo: 'mercado fechado' };
+  if (naMult()) {
+    const m = st.mults[a.symbol];
+    if (m === undefined) return { pode: true, motivo: st.ativosDeriv ? 'consultando…' : '' };
+    if (m === null) return { pode: true, motivo: 'regra desconhecida' };
+    return m.length ? { pode: true, motivo: `✓ ×${m[0]}` } : { pode: false, motivo: 'sem multiplicador' };
+  }
   if (st.recusados[`${a.symbol}:${tempo}`]) return { pode: false, motivo: `a Deriv recusou ${nomeTempo(tempo)}` };
   const r = st.regras[a.symbol];
   if (r === undefined) return { pode: true, motivo: st.ativosDeriv ? 'consultando…' : '' };
@@ -455,7 +503,7 @@ $('#listaAtivos').addEventListener('change', () => {
   const marcados = [...document.querySelectorAll('.ativo input:checked')].map((i) => i.value);
   localStorage.setItem(`arena.ativos.${$('#modo').value}`, JSON.stringify(marcados));
 });
-for (const [id, padrao] of [['tempoForex', '15'], ['tempoSint', '5']]) {
+for (const [id, padrao] of [['tempoForex', '15'], ['tempoSint', '5'], ['contrato', 'opcoes'], ['stopAtr', '1.5'], ['alvo', '2'], ['fecharVelas', '8']]) {
   $('#' + id).value = localStorage.getItem(`arena.${id}`) || padrao;
   $('#' + id).onchange = () => { localStorage.setItem(`arena.${id}`, $('#' + id).value); listarAtivos(); mostrarTempos(); render(); };
 }
@@ -490,7 +538,8 @@ async function carregarTempos() {
     listarAtivos(); mostrarTempos();
     for (const a of st.ativosDeriv) {
       // Falha na consulta: regra desconhecida (null). O robô ainda pode tentar e a tabela mostra "?" com o motivo.
-      try { st.regras[a.symbol] = await st.deriv.regras(a.symbol); } catch (e) { st.regras[a.symbol] = null; st.erroRegras = e.message; }
+      try { const r = await st.deriv.regras(a.symbol); st.regras[a.symbol] = r.sobeDesce; st.mults[a.symbol] = r.mult; } catch (e) { st.regras[a.symbol] = null; st.mults[a.symbol] = null; st.erroRegras = e.message; }
+      if (naMult()) listarAtivos();
       mostrarTempos();
       await dorme(300);
     }
