@@ -396,27 +396,43 @@ function podeNoTempo(a, tempo) {
 }
 const nomeMercado = (m) => (m === 'forex' ? 'Forex' : m === 'synthetic_index' ? 'Sintéticos (gerados pela Deriv, 24 h)' : m || 'Outros');
 
-// Lista de ativos com a marcação salva por modo; no modo Deriv mostra se o tempo gráfico é aceito.
+// Situação do ativo no tempo gráfico escolhido (modo Deriv): pode entrar, está esperando as regras, ou o motivo do bloqueio.
+function situacao(a, tempo) {
+  if (a.aberto === false) return { pode: false, motivo: 'mercado fechado' };
+  if (st.recusados[`${a.symbol}:${tempo}`]) return { pode: false, motivo: `a Deriv recusou ${nomeTempo(tempo)}` };
+  const r = st.regras[a.symbol];
+  if (r === undefined) return { pode: true, motivo: st.ativosDeriv ? 'consultando…' : '' };
+  if (r === null) return { pode: true, motivo: 'regra desconhecida' };
+  if (liberado(r, tempo)) return { pode: true, motivo: `✓ ${nomeTempo(tempo)}` };
+  const m = menorLiberado(r);
+  return { pode: false, motivo: m ? `só a partir de ${nomeTempo(m)}` : 'sem sobe/desce' };
+}
+
+// Lista de ativos com a marcação salva por modo. No modo Deriv separa Forex e Sintéticos
+// e mostra só o que pode entrar agora; os bloqueados ficam escondidos com o motivo.
 function listarAtivos() {
   const modo = $('#modo').value, lista = ativosDoModo(modo);
   const salvos = JSON.parse(localStorage.getItem(`arena.ativos.${modo}`) || 'null');
   const marcado = (a, i) => (salvos ? salvos.includes(a.symbol) : i < 3);
+  const linha = (a, i, etiqueta = '') => `<label class="ativo"><input type="checkbox" value="${a.symbol}" ${marcado(a, i) ? 'checked' : ''}/> ${a.nome}${etiqueta}</label>`;
+  if (modo !== 'deriv') { $('#listaAtivos').innerHTML = lista.map((a, i) => linha(a, i)).join(''); return; }
+
   const tempo = +$('#tempo').value || 1;
-  let grupo = null;
-  $('#listaAtivos').innerHTML = lista.map((a, i) => {
-    let cab = '';
-    if (modo === 'deriv' && a.mercado !== grupo) { grupo = a.mercado; cab = `<div class="grupoAtivos">${nomeMercado(grupo)}</div>`; }
-    let etiqueta = '';
-    if (modo === 'deriv') {
-      if (a.aberto === false) etiqueta = '<span class="etiqueta bloq">fechado</span>';
-      else if (st.recusados[`${a.symbol}:${tempo}`]) etiqueta = `<span class="etiqueta bloq">recusado em ${nomeTempo(tempo)}</span>`;
-      else if (st.regras[a.symbol]) {
-        etiqueta = liberado(st.regras[a.symbol], tempo)
-          ? `<span class="etiqueta ok">✓ ${nomeTempo(tempo)}</span>`
-          : `<span class="etiqueta bloq">mín. ${menorLiberado(st.regras[a.symbol]) ? nomeTempo(menorLiberado(st.regras[a.symbol])) : '—'}</span>`;
-      }
-    }
-    return `${cab}<label class="ativo"><input type="checkbox" value="${a.symbol}" ${marcado(a, i) ? 'checked' : ''}/> ${a.nome}${etiqueta}</label>`;
+  // mantém aberto o "ver bloqueados" que a pessoa abriu
+  const abertos = [...document.querySelectorAll('#listaAtivos details.bloqueados[open]')].map((d) => +d.dataset.grupo);
+  const grupos = [
+    { titulo: 'Forex · mercado real (seg a sex)', itens: [] },
+    { titulo: 'Sintéticos · gerados pela Deriv (24 h)', itens: [] },
+  ];
+  lista.forEach((a, i) => grupos[eSintetico(a) || a.mercado === 'synthetic_index' ? 1 : 0].itens.push({ a, i, ...situacao(a, tempo) }));
+  $('#listaAtivos').innerHTML = grupos.map((g) => {
+    const podem = g.itens.filter((x) => x.pode), nao = g.itens.filter((x) => !x.pode);
+    const visiveis = podem.map((x) => linha(x.a, x.i, `<span class="etiqueta ${x.motivo.startsWith('✓') ? 'ok' : ''}">${x.motivo}</span>`)).join('')
+      || `<small>Nenhum pode entrar em ${nomeTempo(tempo)} agora.</small>`;
+    const escondidos = nao.length
+      ? `<details class="bloqueados" data-grupo="${grupos.indexOf(g)}"${abertos.includes(grupos.indexOf(g)) ? ' open' : ''}><summary>Ver ${nao.length} que não ${nao.length === 1 ? 'pode' : 'podem'} entrar em ${nomeTempo(tempo)}</summary>${nao.map((x) => linha(x.a, x.i, `<span class="etiqueta bloq">${x.motivo}</span>`)).join('')}</details>`
+      : '';
+    return `<div class="grupoAtivos">${g.titulo} <small>${podem.length}/${g.itens.length}</small></div>${visiveis}${escondidos}`;
   }).join('');
 }
 $('#listaAtivos').addEventListener('change', () => {
