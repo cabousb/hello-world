@@ -90,3 +90,19 @@ input[type="checkbox"] { width: auto; padding: 0; }
 .filtros summary { cursor: pointer; font-size: 12px; color: var(--texto); font-weight: 600; }
 .filtros textarea { background: #08090b; color: var(--texto); border: 1px solid var(--borda); border-radius: 8px; padding: 8px 10px; font: 13px 'Geist Mono', monospace; resize: vertical; width: 100%; }
 .robo .castigo { font: 600 11px 'Geist Mono', monospace; color: #ffb02e; }
+
+/* tempos liberados na Deriv */
+.tempos { flex-direction: column; gap: 8px; }
+.topo-tempos { display: flex; justify-content: space-between; align-items: center; }
+.topo-tempos button { padding: 6px 10px; width: auto; }
+#tabelaTempos table td, #tabelaTempos table th { text-align: center; padding: 5px 6px; }
+#tabelaTempos table td:first-child, #tabelaTempos table th:first-child { text-align: left; }
+#tabelaTempos .sim { color: var(--verde); }
+#tabelaTempos .nao { color: #3a3c47; }
+#tabelaTempos tr.fechado td:first-child { color: var(--fraco); }
+#tabelaTempos .grupo td { color: var(--fraco); font: 600 11px Geist, sans-serif; letter-spacing: .06em; text-transform: uppercase; text-align: left; padding-top: 10px; }
+.ativo .etiqueta { margin-left: auto; font: 11px 'Geist Mono', monospace; color: var(--fraco); }
+.ativo .etiqueta.ok { color: var(--verde); }
+.ativo .etiqueta.bloq { color: var(--vermelho); }
+#listaAtivos { max-height: 320px; overflow-y: auto; }
+#listaAtivos .grupoAtivos { font: 600 11px Geist, sans-serif; color: var(--fraco); text-transform: uppercase; letter-spacing: .06em; margin-top: 6px; }

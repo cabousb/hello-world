@@ -83,3 +83,27 @@ test('disputa ignora o robô de castigo naquela direção', () => {
     assert.ok(!preso.vencedor || `${preso.vencedor.robo.id}:${preso.vencedor.direction}` !== k);
   }
 });
+
+import { segundos, regrasSobeDesce, liberado, menorLiberado, duracaoContrato } from './js/duracoes.js';
+
+test('durações da Deriv por tempo gráfico', () => {
+  assert.equal(segundos('15m'), 900); assert.equal(segundos('1d'), 86400); assert.equal(segundos('5t'), null);
+  const forex = regrasSobeDesce([
+    { contract_type: 'CALL', expiry_type: 'intraday', min_contract_duration: '15m', max_contract_duration: '1d' },
+    { contract_type: 'CALL', expiry_type: 'daily', min_contract_duration: '1d', max_contract_duration: '365d' },
+    { contract_type: 'CALL', expiry_type: 'intraday', min_contract_duration: '1m', max_contract_duration: '1d', barrier: '+0.001' }, // Higher/Lower: ignora
+    { contract_type: 'PUT', expiry_type: 'intraday', min_contract_duration: '1m', max_contract_duration: '1d' },
+  ]);
+  assert.equal(liberado(forex, 1), false);
+  assert.equal(liberado(forex, 15), true);
+  assert.equal(menorLiberado(forex), 15);
+  const sint = regrasSobeDesce([
+    { contract_type: 'CALL', expiry_type: 'tick', min_contract_duration: '1t', max_contract_duration: '10t' },
+    { contract_type: 'CALL', expiry_type: 'intraday', min_contract_duration: '1m', max_contract_duration: '1d' },
+  ]);
+  assert.equal(menorLiberado(sint), 1);
+  assert.equal(menorLiberado(regrasSobeDesce([{ contract_type: 'CALL', expiry_type: 'intraday', min_contract_duration: '1m' }])), 1);
+  assert.equal(menorLiberado([]), null);
+  assert.deepEqual(duracaoContrato(15), { duracao: 15, unidade: 'm' });
+  assert.deepEqual(duracaoContrato(60), { duracao: 1, unidade: 'h' });
+});

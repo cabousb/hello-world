@@ -37,10 +37,13 @@
         <label class="linha"><input id="lembrar" type="checkbox" /> Lembrar neste aparelho</label>
         <button id="conectar" class="secundario forte">Conectar conta demo</button>
         <small id="statusDeriv">Desconectado. Veja o passo a passo no README da pasta arena.</small>
-        <div class="dupla">
-          <label>Duração<input id="duracao" type="number" value="1" min="1" /></label>
-          <label>Unidade<select id="unidade"><option value="m">minutos</option><option value="t">ticks</option><option value="s">segundos</option></select></label>
-        </div>
+        <label>Tempo gráfico <small>(vela analisada e duração da operação)</small>
+          <select id="tempo">
+            <option value="1">1 minuto</option><option value="2">2 minutos</option><option value="3">3 minutos</option>
+            <option value="5">5 minutos</option><option value="10">10 minutos</option><option value="15">15 minutos</option>
+            <option value="30">30 minutos</option><option value="60">1 hora</option>
+          </select>
+        </label>
       </div>
       <label>Valor por operação<input id="valor" type="number" value="10" min="1" /></label>
       <div class="dupla">
@@ -90,6 +93,10 @@
         <div><small>Precisa para empatar</small><b id="empate">—</b></div>
         <div><small>Operações</small><b id="ops">0</b></div>
         <div><small>Resultado total</small><b id="lucroTotal">—</b></div>
+      </div>
+      <div class="tempos so-deriv">
+        <div class="topo-tempos"><small>Tempos liberados na Deriv para "sobe ou desce"</small><button id="atualizarTempos" class="secundario">Atualizar</button></div>
+        <div id="tabelaTempos" class="rolagem"><small>Conecte a conta demo para ver os ativos e os tempos liberados.</small></div>
       </div>
 
     </section>
