@@ -1,10 +1,10 @@
 # Arena de Estratégias
 
-Simulador de estudo no estilo "12 robôs disputam cada operação".
+Simulador de estudo em que robôs de análise técnica disputam cada operação.
 Dinheiro virtual: simulado aqui ou na conta demo da Deriv. Nenhuma conta real é usada.
 
-- `js/estrategias.js`: os 12 robôs. Cada um é uma regra de análise técnica: médias, MACD, RSI,
-  estocástico, Bollinger, suporte/resistência, rompimento, padrões de vela e um voto de consenso.
+- `js/estrategias.js`: os robôs. Em campo agora: ZONAS, FIBONACCI e ARQUITETO (teste com 3 estratégias).
+  Os 11 clássicos e o CONSELHO continuam no arquivo (`ROBOS_CLASSICOS`) e voltam mudando a linha `TODOS`.
 - `js/app.js`: a tela e o motor. Ele escolhe o robô de maior nota, abre a operação, espera o vencimento e liquida.
   Também cuida da meta, do limite de perda, da pausa após perdas seguidas e do diário salvo no navegador.
 - `js/deriv.js`: conexão com a **conta demo da Deriv** (API nova de developers.deriv.com).
@@ -24,7 +24,17 @@ Dinheiro virtual: simulado aqui ou na conta demo da Deriv. Nenhuma conta real é
 5. Na Arena, escolha o modo **Deriv · conta demo**, cole o App ID e o token e clique em **Conectar conta demo**.
 6. Escolha o tempo gráfico do Forex (a Deriv só aceita a partir de 15m) e o dos Sintéticos (ex.: 5m), marque os ativos e ligue os robôs.
 
-## Os robôs
+## Os robôs em campo
+
+Os três usam um detector de topos e fundos: uma vela é topo quando a máxima dela passa as 3 velas de cada lado (fundo, o mesmo com a mínima).
+
+| Robô | O que faz |
+|---|---|
+| ZONAS | Junta topos e fundos parecidos em zonas. Com 3 ou mais toques, compra quando o preço encosta no suporte e fecha acima com rejeição; vende na resistência. Nota 65 (3 toques), 75 (4), 85 (5 ou mais) |
+| FIBONACCI | Mede o maior movimento das últimas 60 velas. Se o preço recuou entre 38,2% e 70% (sem passar de 78,6%) e a vela virou a favor, entra a favor da tendência. Nota maior perto de 50–61,8% |
+| ARQUITETO | Padrões gráficos: ombro-cabeça-ombro (nota 78), topo/fundo duplo (72) e triângulo (65). Só entra no rompimento fresco (até 3 velas) e se o preço não correu mais de 1,5 ATR |
+
+## Os robôs clássicos (fora de campo)
 
 | Robô | O que faz |
 |---|---|
@@ -46,7 +56,7 @@ Dinheiro virtual: simulado aqui ou na conta demo da Deriv. Nenhuma conta real é
 Cada robô vota COMPRA, VENDA (com nota de 0 a 100) ou "—". Entra o robô de maior nota que passar da nota mínima.
 Duas opções em "Consenso dos robôs" deixam isso mais conservador:
 
-- **Concordância mínima**: só entra se pelo menos X dos 11 robôs votarem na mesma direção (contando o que entra).
+- **Concordância mínima**: só entra se pelo menos X dos robôs em campo votarem na mesma direção (contando o que entra).
 - **Veto**: não entra se Y ou mais robôs votarem na direção contrária.
 
 Quando uma regra barra a entrada, a Arena diz qual robô queria entrar e por quê.

@@ -77,3 +77,6 @@ Passo a passo do que foi feito, em ordem, com o motivo de cada decisão.
 | #21 | Tempo separado: Forex 15m, Sintéticos 5m |
 | #22 | Nomes novos dos robôs |
 | #23 | Concordância mínima e veto |
+
+## 10. Teste com 3 estratégias novas
+Ele perguntou se dava para ter suporte e resistência, Fibonacci e padrões gráficos e pediu: "tira todos os robôs e coloca esses três". Fiz ZONAS, FIBONACCI e ARQUITETO sobre um detector de topos e fundos (`pivos`). Os clássicos ficaram guardados em `ROBOS_CLASSICOS` para voltarem fácil.

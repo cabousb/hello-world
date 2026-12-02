@@ -1,6 +1,6 @@
 # Como testar a Arena antes de abrir PR
 
-1. **Testes unitários:** `node --test arena/teste.mjs`. Todos precisam passar; eram 10 em 02/12/2026. Para lógica nova (regras, filtros, durações), escreva o teste em `arena/teste.mjs`.
+1. **Testes unitários:** `node --test arena/teste.mjs`. Todos precisam passar; eram 14 em 02/12/2026. Para lógica nova (regras, filtros, durações), escreva o teste em `arena/teste.mjs`.
 
 2. **Servidor local:** `cd arena && python3 -m http.server 8765` (em segundo plano). Pare depois com `pkill -f "http.server 8765"`.
 
