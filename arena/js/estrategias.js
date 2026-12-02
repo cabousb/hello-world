@@ -207,16 +207,35 @@ export const CONSELHO = {
 
 export const TODOS = [...ROBOS, CONSELHO];
 
-// Todos votam; ganha quem tiver a maior nota acima da mínima.
+// Regras de consenso (opcionais): conta os votos dos 11 robôs (o Conselho não conta, ele só resume os outros).
+// concordancia: mínimo de robôs na direção da entrada, contando o vencedor (0 = desligado).
+// veto: com essa quantidade ou mais na direção contrária, não entra (0 = desligado).
+// Devolve null se a entrada passa, ou o motivo do bloqueio.
+export function barrarPorConsenso(votosBase, direcao, { concordancia = 0, veto = 0 } = {}) {
+  const aFavor = votosBase.filter((v) => v.direction === direcao).length;
+  const contra = votosBase.filter((v) => v.direction && v.direction !== direcao).length;
+  if (concordancia > 0 && aFavor < concordancia) return `só ${aFavor} robô(s) concordam (mínimo ${concordancia})`;
+  if (veto > 0 && contra >= veto) return `${contra} robô(s) votaram contra (veto a partir de ${veto})`;
+  return null;
+}
+
+// Todos votam; ganha quem tiver a maior nota acima da mínima e passar nas regras de consenso.
 // `bloqueados`: chaves "robô:direção" de castigo; esses votos não podem vencer.
-export function disputa(velas, { notaMinima = 0.55, equipe = TODOS.map((r) => r.id), bloqueados = [] } = {}) {
+// `barrado`: o candidato de maior nota que as regras de consenso impediram (para explicar na tela).
+export function disputa(velas, { notaMinima = 0.55, equipe = TODOS.map((r) => r.id), bloqueados = [], concordancia = 0, veto = 0 } = {}) {
   const votosBase = ROBOS.map((r) => ({ robo: r, ...safe(() => r.votar(velas)) }));
   const consenso = { robo: CONSELHO, ...safe(() => CONSELHO.votar(velas, votosBase)) };
   const votos = [...votosBase, consenso].filter((v) => equipe.includes(v.robo.id));
   const candidatos = votos
     .filter((v) => v.direction && v.confidence >= notaMinima && !bloqueados.includes(`${v.robo.id}:${v.direction}`))
     .sort((a, b) => b.confidence - a.confidence);
-  return { votos, vencedor: candidatos[0] ?? null };
+  let barrado = null;
+  for (const v of candidatos) {
+    const motivo = barrarPorConsenso(votosBase, v.direction, { concordancia, veto });
+    if (!motivo) return { votos, vencedor: v, barrado };
+    barrado ??= { ...v, motivo };
+  }
+  return { votos, vencedor: null, barrado };
 }
 
 function safe(fn) {

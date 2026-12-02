@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { TODOS, disputa, liquidar, velasSinteticas, rsi, ema } from './js/estrategias.js';
+import { TODOS, disputa, liquidar, velasSinteticas, rsi, ema, barrarPorConsenso } from './js/estrategias.js';
 
 test('são 12 robôs com ids únicos', () => {
   assert.equal(TODOS.length, 12);
@@ -116,4 +116,29 @@ test('durações da Deriv por tempo gráfico', () => {
   assert.equal(menorLiberado(regrasSobeDesce([real('15s')])), 1);
   assert.deepEqual(duracaoContrato(15), { duracao: 15, unidade: 'm' });
   assert.deepEqual(duracaoContrato(60), { duracao: 1, unidade: 'h' });
+});
+
+test('concordância mínima e veto', () => {
+  const v = (d) => ({ direction: d });
+  // 7 compra, 2 venda, 2 sem voto
+  const votos = [...Array(7).fill(v('CALL')), v('PUT'), v('PUT'), v(null), v(null)];
+  assert.equal(barrarPorConsenso(votos, 'CALL'), null); // desligado
+  assert.equal(barrarPorConsenso(votos, 'CALL', { concordancia: 4 }), null);
+  assert.match(barrarPorConsenso(votos, 'PUT', { concordancia: 4 }), /só 2 robô/);
+  assert.equal(barrarPorConsenso(votos, 'CALL', { veto: 3 }), null);
+  assert.match(barrarPorConsenso(votos, 'CALL', { veto: 2 }), /2 robô\(s\) votaram contra/);
+  assert.match(barrarPorConsenso(votos, 'PUT', { veto: 3 }), /7 robô/);
+  // na disputa, todo vencedor respeita as regras; com regras impossíveis ninguém entra e o barrado é explicado
+  for (let s = 1; s <= 20; s++) {
+    const velas = velasSinteticas(120, 100, s);
+    const r = disputa(velas, { notaMinima: 0, concordancia: 3, veto: 3 });
+    if (r.vencedor) {
+      const base = r.votos.filter((x) => x.robo.id !== 'conselho');
+      assert.ok(base.filter((x) => x.direction === r.vencedor.direction).length >= 3);
+      assert.ok(base.filter((x) => x.direction && x.direction !== r.vencedor.direction).length < 3);
+    }
+    const nunca = disputa(velas, { notaMinima: 0, concordancia: 12 });
+    assert.equal(nunca.vencedor, null);
+    if (disputa(velas, { notaMinima: 0 }).vencedor) assert.ok(nunca.barrado?.motivo);
+  }
 });

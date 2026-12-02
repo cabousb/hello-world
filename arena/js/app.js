@@ -113,7 +113,7 @@ const cfg = () => ({
 });
 
 // Filtros de horário (lidos da tela a cada turno, salvos no navegador)
-const IDS_FILTRO = ['usarJanela', 'inicio', 'fim', 'usarNoticias', 'noticias', 'antes', 'depois', 'usarCastigo', 'castigoPerdas', 'castigoMin'];
+const IDS_FILTRO = ['usarJanela', 'inicio', 'fim', 'usarNoticias', 'noticias', 'antes', 'depois', 'usarCastigo', 'castigoPerdas', 'castigoMin', 'usarConcordancia', 'concordancia', 'usarVeto', 'veto'];
 function lerFiltros() {
   return {
     usarJanela: $('#usarJanela').checked, inicio: lerHora($('#inicio').value), fim: lerHora($('#fim').value),
@@ -121,6 +121,9 @@ function lerFiltros() {
     antes: Math.max(0, +$('#antes').value || 0), depois: Math.max(0, +$('#depois').value || 0),
     usarCastigo: $('#usarCastigo').checked,
     castigoPerdas: Math.max(1, +$('#castigoPerdas').value || 2), castigoMin: Math.max(1, +$('#castigoMin').value || 15),
+    // consenso: 0 = desligado
+    concordancia: $('#usarConcordancia').checked ? Math.min(11, Math.max(1, +$('#concordancia').value || 4)) : 0,
+    veto: $('#usarVeto').checked ? Math.min(11, Math.max(1, +$('#veto').value || 3)) : 0,
   };
 }
 function salvarFiltros() {
@@ -189,15 +192,17 @@ async function motor(run) {
 
     // 1. varre os ativos e faz todos votarem em cada um
     fala('conselho', `Varrendo ${ativos.length} ativo(s)…`, 'Os robôs estão analisando.');
-    let melhor = null;
+    let melhor = null, barrado = null;
     const falhas = [];
     for (const a of ativos) {
       let velas;
       try { velas = await f.velas(a.symbol); } catch (e) { falhas.push(`${a.nome}: ${e.message.replace(/\.$/, "")}`); continue; }
       if (velas.length < 40) { falhas.push(`${a.nome}: só ${velas.length} velas recebidas (mercado fechado?)`); continue; }
       const fechadas = st.modo === 'treino' ? velas : velas.slice(0, -1); // na Binance e na Deriv a última vela ainda está aberta
-      const bloqueados = lerFiltros().usarCastigo ? castigados(st.castigo, Date.now()) : [];
-      const r = disputa(fechadas, { notaMinima: c.notaMinima, bloqueados });
+      const fl = lerFiltros();
+      const bloqueados = fl.usarCastigo ? castigados(st.castigo, Date.now()) : [];
+      const r = disputa(fechadas, { notaMinima: c.notaMinima, bloqueados, concordancia: fl.concordancia, veto: fl.veto });
+      if (r.barrado && (!barrado || r.barrado.confidence > barrado.confidence)) barrado = { ...r.barrado, ativo: a };
       if (a === ativos[0] || (r.vencedor && (!melhor || r.vencedor.confidence > melhor.vencedor.confidence))) {
         st.votos = r.votos; st.velas = velas; st.ativoAtual = a;
       }
@@ -208,6 +213,11 @@ async function motor(run) {
     render(); // atualiza os cartões dos robôs a cada turno, não só quando uma operação fecha
     if (falhas.length && !melhor) {
       fala('conselho', `Não consegui analisar: ${falhas.join(' · ')}. Tento de novo em ${f.espera / 1000}s.`, 'Problema ao buscar o gráfico.');
+      await dorme(f.espera);
+      continue;
+    }
+    if (!melhor && barrado) {
+      fala('conselho', `${barrado.robo.name} queria ${lado(barrado.direction)} em ${barrado.ativo.nome} (nota ${Math.round(barrado.confidence * 100)}), mas ${barrado.motivo}. Não entrei.`, 'Entrada barrada pelo consenso.');
       await dorme(f.espera);
       continue;
     }

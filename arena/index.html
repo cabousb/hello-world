@@ -79,6 +79,14 @@
         </div>
         <small>Durante o castigo, aquele robô não opera naquela direção. Ele ainda pode operar na direção contrária, e os outros robôs seguem normalmente.</small>
       </details>
+      <details class="filtros" open>
+        <summary>Consenso dos robôs</summary>
+        <label class="linha"><input id="usarConcordancia" type="checkbox" /> Concordância mínima</label>
+        <label>Robôs na mesma direção (contando o que entra)<input id="concordancia" type="number" value="4" min="1" max="11" /></label>
+        <label class="linha"><input id="usarVeto" type="checkbox" /> Veto</label>
+        <label>Não entra se votarem contra pelo menos<input id="veto" type="number" value="3" min="1" max="11" /></label>
+        <small>Contam os votos dos 11 robôs (o Conselho só resume os outros). Quem diz "—" não conta nem a favor nem contra. Desligado, vale a regra antiga: entra o robô de maior nota.</small>
+      </details>
       <button id="botao">LIGAR OS ROBÔS</button>
       <button id="zerar" class="secundario sem-deriv">Zerar conta de treino</button>
     </section>
