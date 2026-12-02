@@ -55,18 +55,10 @@
       <fieldset><legend>Ativos</legend><div id="listaAtivos"></div></fieldset>
       <details class="filtros" open>
         <summary>Filtros de horário <small>(Brasília)</small></summary>
-        <div id="zonaAgora" class="zona-agora"></div>
         <label class="linha"><input id="usarJanela" type="checkbox" /> Operar só neste horário</label>
         <div class="dupla">
           <label>Início<input id="inicio" type="time" value="09:00" /></label>
           <label>Fim<input id="fim" type="time" value="17:00" /></label>
-        </div>
-        <label class="linha"><input id="usarZonas" type="checkbox" checked /> Operar só nas zonas marcadas</label>
-        <div class="zonas">
-          <label class="linha"><input type="checkbox" class="zona" value="B" checked /> <i style="--c:#00b0f0"></i> Azul</label>
-          <label class="linha"><input type="checkbox" class="zona" value="D" checked /> <i style="--c:#00b050"></i> Verde escuro</label>
-          <label class="linha"><input type="checkbox" class="zona" value="L" checked /> <i style="--c:#92d050"></i> Verde claro</label>
-          <label class="linha"><input type="checkbox" class="zona" value="O" /> <i style="--c:#ffc000"></i> Laranja</label>
         </div>
         <label class="linha"><input id="usarNoticias" type="checkbox" checked /> Pausar o forex nas notícias</label>
         <label>Notícias de hoje (uma por linha)<textarea id="noticias" rows="3" placeholder="10:30 Payroll&#10;16:00 Juros do Fed"></textarea></label>
@@ -74,7 +66,16 @@
           <label>Parar antes (min)<input id="antes" type="number" value="15" min="0" /></label>
           <label>Voltar depois (min)<input id="depois" type="number" value="30" min="0" /></label>
         </div>
-        <small>Valem nos modos Mercado real e Deriv. No modo Treino (dados aleatórios) os filtros não se aplicam. Os índices Volatility não têm notícia: seguem operando nas pausas de notícia.</small>
+        <small>Horário e notícias valem nos modos Mercado real e Deriv (no Treino os dados são aleatórios). Os índices Volatility não têm notícia: seguem operando nas pausas de notícia.</small>
+      </details>
+      <details class="filtros" open>
+        <summary>Robô teimoso</summary>
+        <label class="linha"><input id="usarCastigo" type="checkbox" checked /> Dar castigo ao robô que perde seguido na mesma direção</label>
+        <div class="dupla">
+          <label>Perdas seguidas<input id="castigoPerdas" type="number" value="2" min="1" /></label>
+          <label>Castigo (min)<input id="castigoMin" type="number" value="15" min="1" /></label>
+        </div>
+        <small>Durante o castigo, aquele robô não opera naquela direção. Ele ainda pode operar na direção contrária, e os outros robôs seguem normalmente.</small>
       </details>
       <button id="botao">LIGAR OS ROBÔS</button>
       <button id="zerar" class="secundario sem-deriv">Zerar conta de treino</button>
@@ -90,10 +91,7 @@
         <div><small>Operações</small><b id="ops">0</b></div>
         <div><small>Resultado total</small><b id="lucroTotal">—</b></div>
       </div>
-      <div class="porZona">
-        <small>Acerto por zona (modo atual)</small>
-        <div id="porZona"></div>
-      </div>
+
     </section>
 
     <section class="painel time">

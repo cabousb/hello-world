@@ -3,7 +3,7 @@
 // e Deriv demo (operações de verdade na conta DEMO da Deriv, dinheiro virtual).
 import { TODOS, disputa, liquidar, velasSinteticas, proximaVela } from './estrategias.js';
 import { Deriv } from './deriv.js';
-import { ZONAS, zonaDoMinuto, proximaZona, minutosBrasilia, lerHora, formatarHora, lerNoticias, podeOperar } from './filtros.js';
+import { minutosBrasilia, lerHora, formatarHora, lerNoticias, podeOperar, registrarParaCastigo, castigados } from './filtros.js';
 
 // ---------- dados de mercado ----------
 // Binance: cotações públicas, sem chave, liberadas para o navegador (CORS).
@@ -85,6 +85,7 @@ const st = {
   velas: [],
   ativoAtual: ATIVOS[0],
   run: 0,
+  castigo: {}, // "robô:direção" → { perdas, ate }
   deriv: null, // conexão com a Deriv
   saldoDeriv: null, // { balance, currency }
 };
@@ -108,25 +109,24 @@ const cfg = () => ({
 });
 
 // Filtros de horário (lidos da tela a cada turno, salvos no navegador)
-const IDS_FILTRO = ['usarJanela', 'inicio', 'fim', 'usarZonas', 'usarNoticias', 'noticias', 'antes', 'depois'];
+const IDS_FILTRO = ['usarJanela', 'inicio', 'fim', 'usarNoticias', 'noticias', 'antes', 'depois', 'usarCastigo', 'castigoPerdas', 'castigoMin'];
 function lerFiltros() {
   return {
     usarJanela: $('#usarJanela').checked, inicio: lerHora($('#inicio').value), fim: lerHora($('#fim').value),
-    usarZonas: $('#usarZonas').checked, zonas: [...document.querySelectorAll('.zona:checked')].map((i) => i.value),
     usarNoticias: $('#usarNoticias').checked, noticias: lerNoticias($('#noticias').value),
     antes: Math.max(0, +$('#antes').value || 0), depois: Math.max(0, +$('#depois').value || 0),
+    usarCastigo: $('#usarCastigo').checked,
+    castigoPerdas: Math.max(1, +$('#castigoPerdas').value || 2), castigoMin: Math.max(1, +$('#castigoMin').value || 15),
   };
 }
 function salvarFiltros() {
   const o = Object.fromEntries(IDS_FILTRO.map((id) => [id, $('#' + id).type === 'checkbox' ? $('#' + id).checked : $('#' + id).value]));
-  o.zonas = [...document.querySelectorAll('.zona:checked')].map((i) => i.value);
   localStorage.setItem('arena.filtros', JSON.stringify(o));
 }
 function carregarFiltros() {
   const o = JSON.parse(localStorage.getItem('arena.filtros') || 'null');
   if (!o) return;
   for (const id of IDS_FILTRO) if (id in o) $('#' + id)[$('#' + id).type === 'checkbox' ? 'checked' : 'value'] = o[id];
-  if (o.zonas) document.querySelectorAll('.zona').forEach((i) => { i.checked = o.zonas.includes(i.value); });
 }
 // Índices sintéticos da Deriv não têm notícia econômica.
 const eSintetico = (a) => /^(R_|1HZ)/.test(a.symbol);
@@ -178,7 +178,8 @@ async function motor(run) {
       try { velas = await f.velas(a.symbol); } catch (e) { falhas.push(`${a.nome}: ${e.message.replace(/\.$/, "")}`); continue; }
       if (velas.length < 40) { falhas.push(`${a.nome}: só ${velas.length} velas recebidas (mercado fechado?)`); continue; }
       const fechadas = st.modo === 'treino' ? velas : velas.slice(0, -1); // na Binance e na Deriv a última vela ainda está aberta
-      const r = disputa(fechadas, { notaMinima: c.notaMinima });
+      const bloqueados = lerFiltros().usarCastigo ? castigados(st.castigo, Date.now()) : [];
+      const r = disputa(fechadas, { notaMinima: c.notaMinima, bloqueados });
       if (a === ativos[0] || (r.vencedor && (!melhor || r.vencedor.confidence > melhor.vencedor.confidence))) {
         st.votos = r.votos; st.velas = velas; st.ativoAtual = a;
       }
@@ -206,7 +207,7 @@ async function motor(run) {
     if (st.modo === 'deriv') { await operarDeriv(v, melhor.ativo, c); continue; }
     let openPrice;
     try { openPrice = await f.preco(melhor.ativo.symbol); } catch (e) { fala('conselho', `Falha ao pegar o preço: ${e.message}`); await dorme(f.espera); continue; }
-    const op = { id: Date.now(), robo: v.robo.id, symbol: melhor.ativo.symbol, nome: melhor.ativo.nome, dec: melhor.ativo.dec, direction: v.direction, amount: c.valor, openPrice, abertaEm: Date.now(), expiraEm: Date.now() + f.expira, nota: v.confidence, zona: zonaDoMinuto(minutosBrasilia()) };
+    const op = { id: Date.now(), robo: v.robo.id, symbol: melhor.ativo.symbol, nome: melhor.ativo.nome, dec: melhor.ativo.dec, direction: v.direction, amount: c.valor, openPrice, abertaEm: Date.now(), expiraEm: Date.now() + f.expira, nota: v.confidence };
     st.aberta = op;
     fala(v.robo.id, `Operação aberta: ${op.nome} ${lado(op.direction)} · ${brl(op.amount)} · ${op.openPrice.toFixed(op.dec)}.`, `Aguardando o fechamento (${f.expira / 1000}s).`);
     desenhar();
@@ -223,7 +224,7 @@ async function motor(run) {
 // Operação de verdade na conta DEMO da Deriv: a própria Deriv calcula o resultado.
 async function operarDeriv(v, ativo, c) {
   const ms = { t: 2000, s: 1000, m: 60_000 }[c.unidade] * c.duracao;
-  const op = { id: Date.now(), robo: v.robo.id, symbol: ativo.symbol, nome: ativo.nome, dec: ativo.dec, direction: v.direction, amount: c.valor, abertaEm: Date.now(), nota: v.confidence, modo: 'deriv', zona: zonaDoMinuto(minutosBrasilia()) };
+  const op = { id: Date.now(), robo: v.robo.id, symbol: ativo.symbol, nome: ativo.nome, dec: ativo.dec, direction: v.direction, amount: c.valor, abertaEm: Date.now(), nota: v.confidence, modo: 'deriv' };
   fala(v.robo.id, `Enviando a ordem para a Deriv: ${op.nome} ${lado(op.direction)} · ${brl(op.amount)}…`, 'Abrindo na conta demo.');
   let res;
   try {
@@ -252,9 +253,15 @@ function registrar(fechada) {
   p[fechada.result === 'ganho' ? 'g' : fechada.result === 'perda' ? 'p' : 'e']++;
   st.diario.unshift(fechada);
   salvar();
+  const fc = lerFiltros();
+  const castigo = fc.usarCastigo ? registrarParaCastigo(st.castigo, fechada, Date.now(), { perdas: fc.castigoPerdas, minutos: fc.castigoMin }) : null;
   const fim = fechada.closePrice.toFixed(fechada.dec);
   const msg = fechada.result === 'ganho' ? `Fechou ${fim}: ganho de ${brl(fechada.profit)}.` : fechada.result === 'perda' ? `Fechou ${fim}: perda de ${brl(-fechada.profit)}.` : 'Preço igual ao da entrada: empate, valor devolvido.';
   fala(fechada.robo, msg, fechada.result === 'ganho' ? 'A operação fechou com ganho.' : fechada.result === 'perda' ? 'A operação fechou com perda.' : 'Empate.');
+  if (castigo) {
+    const nome = TODOS.find((r) => r.id === fechada.robo)?.name ?? fechada.robo;
+    fala('conselho', `${msg} ${nome} perdeu ${fc.castigoPerdas} seguidas em ${lado(fechada.direction)}: está de castigo nessa direção até ${new Date(castigo.ate).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}.`, 'Robô de castigo.');
+  }
   render();
 }
 
@@ -276,6 +283,13 @@ function contador() {
   const el = $('#contador');
   if (!st.aberta) { el.textContent = ''; return; }
   el.textContent = `${Math.max(0, Math.ceil((st.aberta.expiraEm - Date.now()) / 1000))}s`;
+}
+
+// Texto de castigo no cartão do robô, ex.: "castigo em VENDA ▼ até 10:45".
+function castigoDe(id) {
+  const agora = Date.now();
+  return ['CALL', 'PUT'].map((d) => st.castigo[`${id}:${d}`]).map((s, i) => (s && s.ate > agora
+    ? `<div class="castigo">castigo em ${lado(i ? 'PUT' : 'CALL')} até ${new Date(s.ate).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</div>` : '')).join('');
 }
 
 function render() {
@@ -302,12 +316,6 @@ function render() {
   $('#ops').textContent = doModo.length;
   $('#empate').textContent = `${(empate * 100).toFixed(1)}%`;
   $('#lucroTotal').textContent = brl(doModo.reduce((a, x) => a + x.profit, 0));
-  $('#porZona').innerHTML = Object.entries(ZONAS).map(([k, z]) => {
-    const ops = doModo.filter((x) => x.zona === k && x.result !== 'empate');
-    const gz = ops.filter((x) => x.result === 'ganho').length;
-    return `<div style="--c:${z.cor}">${z.nome}<b>${ops.length ? `${((gz / ops.length) * 100).toFixed(0)}%` : '—'}</b>${ops.length} operações</div>`;
-  }).join('');
-
   $('#robos').innerHTML = TODOS.map((r) => {
     const v = st.votos.find((x) => x.robo.id === r.id);
     const p = st.placar[r.id] ?? { g: 0, p: 0, e: 0 };
@@ -316,6 +324,7 @@ function render() {
       <div class="nome">${r.name}<small>${r.role}</small></div>
       <div class="voto">${v?.direction ? `<b class="${v.direction}">${lado(v.direction)}</b> nota ${Math.round(v.confidence * 100)}` : '<span>—</span>'}</div>
       <div class="motivo">${v?.reason ?? 'Aguardando você ligar os robôs.'}</div>
+      ${castigoDe(r.id)}
       <div class="placar">${p.g}G · ${p.p}P ${tot ? `· ${Math.round((p.g / tot) * 100)}%` : ''}</div>
     </div>`;
   }).join('');
@@ -402,15 +411,7 @@ $('#conectar').onclick = async () => {
   render();
 };
 carregarFiltros();
-document.querySelector('.filtros').addEventListener('change', salvarFiltros);
-document.querySelector('.filtros').addEventListener('input', salvarFiltros);
-function mostrarZona() {
-  const min = minutosBrasilia(), z = zonaDoMinuto(min), prox = proximaZona(min);
-  $('#zonaAgora').innerHTML = `Agora: <i style="--c:${ZONAS[z].cor}"></i> <b>${ZONAS[z].nome}</b> · próxima: ${ZONAS[prox.zona].nome} às ${formatarHora(prox.minuto)}`;
-  $('#zonaAgora').title = ZONAS[z].dica;
-}
-mostrarZona();
-setInterval(mostrarZona, 30_000);
+document.querySelectorAll('.filtros').forEach((el) => { el.addEventListener('change', salvarFiltros); el.addEventListener('input', salvarFiltros); });
 $('#botao').onclick = () => (st.ligado ? desligar() : ligar());
 $('#zerar').onclick = () => {
   if (st.ligado || !confirm('Zerar a conta de treino? O saldo volta a R$ 10.000 e o diário é apagado.')) return;

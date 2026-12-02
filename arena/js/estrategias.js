@@ -208,11 +208,14 @@ export const CONSELHO = {
 export const TODOS = [...ROBOS, CONSELHO];
 
 // Todos votam; ganha quem tiver a maior nota acima da mínima.
-export function disputa(velas, { notaMinima = 0.55, equipe = TODOS.map((r) => r.id) } = {}) {
+// `bloqueados`: chaves "robô:direção" de castigo; esses votos não podem vencer.
+export function disputa(velas, { notaMinima = 0.55, equipe = TODOS.map((r) => r.id), bloqueados = [] } = {}) {
   const votosBase = ROBOS.map((r) => ({ robo: r, ...safe(() => r.votar(velas)) }));
   const consenso = { robo: CONSELHO, ...safe(() => CONSELHO.votar(velas, votosBase)) };
   const votos = [...votosBase, consenso].filter((v) => equipe.includes(v.robo.id));
-  const candidatos = votos.filter((v) => v.direction && v.confidence >= notaMinima).sort((a, b) => b.confidence - a.confidence);
+  const candidatos = votos
+    .filter((v) => v.direction && v.confidence >= notaMinima && !bloqueados.includes(`${v.robo.id}:${v.direction}`))
+    .sort((a, b) => b.confidence - a.confidence);
   return { votos, vencedor: candidatos[0] ?? null };
 }
 

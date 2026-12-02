@@ -1,31 +1,11 @@
-// Filtros de horário da Arena: janela de horário, zonas de liquidez e pausa em notícias.
-// Tudo no horário de Brasília. Funções puras, testadas em teste.mjs.
-
-// Zonas por hora (horário de Brasília), iguais à tabela padrão do Trader Timer Zone.
-// D = verde escuro, L = verde claro, B = azul, O = laranja.
-const ZONA_POR_HORA = ['D', 'D', 'L', 'L', 'D', 'D', 'D', 'B', 'B', 'B', 'B', 'B', 'B', 'B', 'B', 'D', 'D', 'O', 'O', 'O', 'L', 'L', 'D', 'D'];
-
-export const ZONAS = {
-  B: { nome: 'Azul', cor: '#00b0f0', dica: 'fluxo forte, bom para rompimento e continuação' },
-  D: { nome: 'Verde escuro', cor: '#00b050', dica: 'liquidez equilibrada, leitura técnica mais limpa' },
-  L: { nome: 'Verde claro', cor: '#92d050', dica: 'mercado mais calmo, alvos curtos e rejeições' },
-  O: { nome: 'Laranja', cor: '#ffc000', dica: 'liquidez irregular, risco de falso rompimento' },
-};
+// Filtros da Arena: janela de horário, pausa em notícias e castigo para o robô que insiste.
+// Horários em Brasília. Funções puras, testadas em teste.mjs.
 
 // Minutos desde a meia-noite no horário de Brasília.
 export function minutosBrasilia(data = new Date()) {
   const p = new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(data);
   const h = +p.find((x) => x.type === 'hour').value, m = +p.find((x) => x.type === 'minute').value;
   return h * 60 + m;
-}
-
-export const zonaDoMinuto = (min) => ZONA_POR_HORA[Math.floor((((min % 1440) + 1440) % 1440) / 60)];
-
-// Próxima mudança de zona a partir de `min`: { zona, minuto }.
-export function proximaZona(min) {
-  const atual = zonaDoMinuto(min);
-  for (let i = 1; i <= 1440; i++) if (zonaDoMinuto(min + i) !== atual) return { zona: zonaDoMinuto(min + i), minuto: (min + i) % 1440 };
-  return { zona: atual, minuto: min };
 }
 
 // "09:30" → 570. Devolve null se o texto não for um horário válido.
@@ -61,26 +41,33 @@ export function noticiaAtiva(min, noticias, antes = 15, depois = 30) {
   return null;
 }
 
-// Decide se pode operar agora. Devolve { pode, motivo, zona, soSinteticos }.
+// Decide se pode operar agora. Devolve { pode, motivo, soSinteticos }.
 // soSinteticos = notícia ativa: forex pausado, índices sintéticos (sem notícia) podem seguir.
 export function podeOperar(min, f) {
-  const zona = zonaDoMinuto(min);
   if (f.usarJanela && !dentroDaJanela(min, f.inicio, f.fim)) {
-    return { pode: false, zona, motivo: `Fora do horário escolhido (${formatarHora(f.inicio)} às ${formatarHora(f.fim)}).` };
-  }
-  if (f.usarZonas && !f.zonas.includes(zona)) {
-    const prox = proximaZonaPermitida(min, f.zonas);
-    return { pode: false, zona, motivo: `Zona ${ZONAS[zona].nome} não está liberada.${prox ? ` Próxima zona liberada: ${ZONAS[prox.zona].nome} às ${formatarHora(prox.minuto)}.` : ''}` };
+    return { pode: false, motivo: `Fora do horário escolhido (${formatarHora(f.inicio)} às ${formatarHora(f.fim)}).` };
   }
   const n = f.usarNoticias ? noticiaAtiva(min, f.noticias, f.antes, f.depois) : null;
-  if (n) return { pode: true, soSinteticos: true, zona, motivo: `Notícia ${formatarHora(n.minuto)}${n.nome ? ` (${n.nome})` : ''}: forex pausado até ${formatarHora(n.volta)}.` };
-  return { pode: true, zona };
+  if (n) return { pode: true, soSinteticos: true, motivo: `Notícia ${formatarHora(n.minuto)}${n.nome ? ` (${n.nome})` : ''}: forex pausado até ${formatarHora(n.volta)}.` };
+  return { pode: true };
 }
 
-function proximaZonaPermitida(min, zonas) {
-  for (let i = 1; i <= 1440; i++) {
-    const z = zonaDoMinuto(min + i);
-    if (zonas.includes(z) && zonaDoMinuto(min + i - 1) !== z) return { zona: z, minuto: (min + i) % 1440 };
-  }
-  return null;
+// ---------- castigo para o robô que insiste na mesma direção perdendo ----------
+// estado: { "jabuti:PUT": { perdas: 1, ate: 0 } }. Chave = robô + direção.
+export const chaveCastigo = (robo, direcao) => `${robo}:${direcao}`;
+
+// Atualiza o estado depois de uma operação fechada. Devolve o castigo aplicado agora, se houver.
+export function registrarParaCastigo(estado, { robo, direction, result }, agora, { perdas = 2, minutos = 15 } = {}) {
+  const k = chaveCastigo(robo, direction);
+  const s = (estado[k] ??= { perdas: 0, ate: 0 });
+  if (result === 'ganho') { s.perdas = 0; return null; }
+  if (result !== 'perda') return null; // empate não conta
+  s.perdas++;
+  if (s.perdas < perdas) return null;
+  s.perdas = 0;
+  s.ate = agora + minutos * 60_000;
+  return { chave: k, ate: s.ate };
 }
+
+// Lista as chaves "robô:direção" ainda de castigo em `agora`.
+export const castigados = (estado, agora) => Object.entries(estado).filter(([, s]) => s.ate > agora).map(([k]) => k);

@@ -33,16 +33,7 @@ test('indicadores básicos', () => {
   assert.ok(ema(sobe, 9).at(-1) > ema(sobe, 21).at(-1));
 });
 
-import { zonaDoMinuto, proximaZona, lerHora, dentroDaJanela, lerNoticias, noticiaAtiva, podeOperar, minutosBrasilia } from './js/filtros.js';
-
-test('zonas por hora (horário de Brasília)', () => {
-  assert.equal(zonaDoMinuto(lerHora('05:54')), 'D');
-  assert.equal(zonaDoMinuto(lerHora('03:59')), 'L');
-  assert.equal(zonaDoMinuto(lerHora('07:00')), 'B');
-  assert.equal(zonaDoMinuto(lerHora('18:30')), 'O');
-  assert.equal(zonaDoMinuto(lerHora('23:59')), 'D');
-  assert.deepEqual(proximaZona(lerHora('05:54')), { zona: 'B', minuto: 420 });
-});
+import { lerHora, dentroDaJanela, lerNoticias, noticiaAtiva, podeOperar, minutosBrasilia, registrarParaCastigo, castigados } from './js/filtros.js';
 
 test('janela de horário, inclusive virando a meia-noite', () => {
   assert.equal(dentroDaJanela(lerHora('10:00'), lerHora('09:00'), lerHora('12:00')), true);
@@ -50,6 +41,7 @@ test('janela de horário, inclusive virando a meia-noite', () => {
   assert.equal(dentroDaJanela(lerHora('23:30'), lerHora('22:00'), lerHora('02:00')), true);
   assert.equal(dentroDaJanela(lerHora('03:00'), lerHora('22:00'), lerHora('02:00')), false);
   assert.equal(lerHora('25:00'), null);
+  assert.equal(minutosBrasilia(new Date('2026-12-02T13:05:00Z')), lerHora('10:05'));
 });
 
 test('notícias: pausa 15 min antes e 30 depois', () => {
@@ -59,17 +51,35 @@ test('notícias: pausa 15 min antes e 30 depois', () => {
   assert.equal(noticiaAtiva(lerHora('10:15'), n).nome, 'Payroll');
   assert.equal(noticiaAtiva(lerHora('10:59'), n).nome, 'Payroll');
   assert.equal(noticiaAtiva(lerHora('11:00'), n), null);
-  // notícia logo depois da meia-noite bloqueia o fim do dia anterior
   assert.ok(noticiaAtiva(lerHora('23:50'), lerNoticias('00:05')));
+  const base = { usarJanela: false, usarNoticias: true, noticias: n, antes: 15, depois: 30 };
+  assert.deepEqual(podeOperar(lerHora('09:00'), base), { pode: true });
+  assert.equal(podeOperar(lerHora('10:40'), base).soSinteticos, true);
+  assert.equal(podeOperar(lerHora('08:00'), { ...base, usarJanela: true, inicio: lerHora('09:00'), fim: lerHora('12:00') }).pode, false);
 });
 
-test('podeOperar combina os filtros', () => {
-  const base = { usarJanela: false, usarZonas: true, zonas: ['B', 'D', 'L'], usarNoticias: true, noticias: lerNoticias('10:30'), antes: 15, depois: 30 };
-  assert.equal(podeOperar(lerHora('18:00'), base).pode, false);
-  assert.match(podeOperar(lerHora('18:00'), base).motivo, /Verde claro às 20:00/);
-  const r = podeOperar(lerHora('10:40'), base);
-  assert.equal(r.pode, true); assert.equal(r.soSinteticos, true);
-  assert.deepEqual(podeOperar(lerHora('09:00'), base), { pode: true, zona: 'B' });
-  assert.equal(podeOperar(lerHora('08:00'), { ...base, usarJanela: true, inicio: lerHora('09:00'), fim: lerHora('12:00') }).pode, false);
-  assert.equal(minutosBrasilia(new Date('2026-12-02T13:05:00Z')), lerHora('10:05'));
+test('castigo: 2 perdas seguidas do mesmo robô na mesma direção', () => {
+  const e = {}, t = 1_000_000, cfg = { perdas: 2, minutos: 15 };
+  assert.equal(registrarParaCastigo(e, { robo: 'jabuti', direction: 'PUT', result: 'perda' }, t, cfg), null);
+  // perda em outra direção ou de outro robô não soma
+  registrarParaCastigo(e, { robo: 'jabuti', direction: 'CALL', result: 'perda' }, t, cfg);
+  registrarParaCastigo(e, { robo: 'onca', direction: 'PUT', result: 'perda' }, t, cfg);
+  const c = registrarParaCastigo(e, { robo: 'jabuti', direction: 'PUT', result: 'perda' }, t, cfg);
+  assert.deepEqual(c, { chave: 'jabuti:PUT', ate: t + 15 * 60_000 });
+  assert.deepEqual(castigados(e, t + 60_000), ['jabuti:PUT']);
+  assert.deepEqual(castigados(e, t + 16 * 60_000), []);
+  // ganho zera a sequência
+  registrarParaCastigo(e, { robo: 'onca', direction: 'PUT', result: 'ganho' }, t, cfg);
+  assert.equal(registrarParaCastigo(e, { robo: 'onca', direction: 'PUT', result: 'perda' }, t, cfg), null);
+});
+
+test('disputa ignora o robô de castigo naquela direção', () => {
+  for (let s = 1; s <= 300; s++) {
+    const velas = velasSinteticas(120, 100, s);
+    const livre = disputa(velas, { notaMinima: 0 });
+    if (!livre.vencedor) continue;
+    const k = `${livre.vencedor.robo.id}:${livre.vencedor.direction}`;
+    const preso = disputa(velas, { notaMinima: 0, bloqueados: [k] });
+    assert.ok(!preso.vencedor || `${preso.vencedor.robo.id}:${preso.vencedor.direction}` !== k);
+  }
 });
