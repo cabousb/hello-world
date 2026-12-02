@@ -144,7 +144,7 @@ export class Deriv {
 
   // Regras de duração de "sobe ou desce" do ativo: [{ tipo, min, max }] em segundos.
   async regras(simbolo) {
-    const r = await this.pedir({ contracts_for: simbolo, currency: this.conta.currency });
+    const r = await this.pedir({ contracts_for: simbolo }); // a API nova só aceita o símbolo aqui
     return regrasSobeDesce(r.contracts_for?.available);
   }
 
