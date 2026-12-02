@@ -1,16 +1,17 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { TODOS, disputa, liquidar, velasSinteticas, rsi, ema, barrarPorConsenso } from './js/estrategias.js';
+import { TODOS, ROBOS_CLASSICOS, CONSELHO, disputa, liquidar, velasSinteticas, rsi, ema, barrarPorConsenso, pivos } from './js/estrategias.js';
 
-test('são 12 robôs com ids únicos', () => {
-  assert.equal(TODOS.length, 12);
-  assert.equal(new Set(TODOS.map((r) => r.id)).size, 12);
+test('em campo: ZONAS, FIBONACCI e ARQUITETO; clássicos guardados com ids únicos', () => {
+  assert.deepEqual(TODOS.map((r) => r.name), ['ZONAS', 'FIBONACCI', 'ARQUITETO']);
+  const todos = [...TODOS, ...ROBOS_CLASSICOS, CONSELHO];
+  assert.equal(new Set(todos.map((r) => r.id)).size, 15);
 });
 
 test('todo robô vota sem erro em 200 mercados aleatórios', () => {
   for (let s = 1; s <= 200; s++) {
-    const r = disputa(velasSinteticas(120, 100, s), { notaMinima: 0 });
-    assert.equal(r.votos.length, 12);
+    const r = disputa(velasSinteticas(120, 100, s), { notaMinima: 0, robos: [...TODOS, ...ROBOS_CLASSICOS, CONSELHO] });
+    assert.equal(r.votos.length, 15);
     for (const v of r.votos) {
       assert.ok([null, 'CALL', 'PUT'].includes(v.direction));
       assert.ok(v.confidence >= 0 && v.confidence <= 1, `${v.robo.id}: ${v.confidence}`);
@@ -131,14 +132,64 @@ test('concordância mínima e veto', () => {
   // na disputa, todo vencedor respeita as regras; com regras impossíveis ninguém entra e o barrado é explicado
   for (let s = 1; s <= 20; s++) {
     const velas = velasSinteticas(120, 100, s);
-    const r = disputa(velas, { notaMinima: 0, concordancia: 3, veto: 3 });
+    const robos = [...ROBOS_CLASSICOS, CONSELHO];
+    const r = disputa(velas, { notaMinima: 0, robos, concordancia: 3, veto: 3 });
     if (r.vencedor) {
       const base = r.votos.filter((x) => x.robo.id !== 'conselho');
       assert.ok(base.filter((x) => x.direction === r.vencedor.direction).length >= 3);
       assert.ok(base.filter((x) => x.direction && x.direction !== r.vencedor.direction).length < 3);
     }
-    const nunca = disputa(velas, { notaMinima: 0, concordancia: 12 });
+    const nunca = disputa(velas, { notaMinima: 0, robos, concordancia: 12 });
     assert.equal(nunca.vencedor, null);
-    if (disputa(velas, { notaMinima: 0 }).vencedor) assert.ok(nunca.barrado?.motivo);
+    if (disputa(velas, { notaMinima: 0, robos }).vencedor) assert.ok(nunca.barrado?.motivo);
   }
+});
+
+// ---------- os 3 robôs novos, em gráficos montados à mão ----------
+// Caminho por pontos: [preço alvo, nº de velas até ele]; cada vela vai do fechamento anterior ao próximo.
+function caminho(inicio, trechos) {
+  const fech = [inicio];
+  for (const [alvo, passos] of trechos) { const de = fech.at(-1); for (let k = 1; k <= passos; k++) fech.push(de + ((alvo - de) * k) / passos); }
+  return fech.slice(1).map((close, i) => { const open = fech[i]; return { t: i, open, close, high: Math.max(open, close) + 0.1, low: Math.min(open, close) - 0.1 }; });
+}
+const robo = (id) => TODOS.find((r) => r.id === id);
+
+test('pivos: acha os topos e fundos de um zigue-zague', () => {
+  const c = caminho(100, [[110, 10], [100, 10], [110, 10], [100, 10]]);
+  const p = pivos(c);
+  assert.deepEqual(p.map((x) => x.tipo), ['topo', 'fundo', 'topo']);
+  assert.deepEqual(p.map((x) => x.i), [9, 19, 29]);
+});
+
+test('FIBONACCI: compra no recuo de ~50% da alta, vende no repique da baixa, cala se passou de 78,6%', () => {
+  const fibo = robo('fibo');
+  const alta = fibo.votar(caminho(100, [[100.5, 20], [100, 20], [120, 20], [109, 10], [109.5, 1]]));
+  assert.equal(alta.direction, 'CALL'); assert.match(alta.reason, /recuou 52%/);
+  assert.equal(fibo.votar(caminho(120, [[119.5, 20], [120, 20], [100, 20], [111, 10], [110.5, 1]])).direction, 'PUT');
+  const quebrou = fibo.votar(caminho(100, [[100.5, 20], [100, 20], [120, 20], [103, 15], [103.5, 1]]));
+  assert.equal(quebrou.direction, null); assert.match(quebrou.reason, /78,6%/);
+  // na zona, mas a vela ainda não virou: espera
+  assert.equal(fibo.votar(caminho(100, [[100.5, 20], [100, 20], [120, 20], [109, 11]])).direction, null);
+});
+
+test('ARQUITETO: topo duplo, ombro-cabeça-ombro e fundo duplo no rompimento', () => {
+  const arq = robo('figuras');
+  const td = arq.votar(caminho(100, [[101, 20], [100, 10], [110, 10], [104, 8], [110, 8], [103.5, 9]]));
+  assert.equal(td.direction, 'PUT'); assert.match(td.reason, /Topo duplo/);
+  const oco = arq.votar(caminho(100, [[101, 20], [100, 10], [108, 8], [104, 6], [112, 8], [104, 8], [108, 6], [103.6, 6]]));
+  assert.equal(oco.direction, 'PUT'); assert.match(oco.reason, /Ombro-cabeça-ombro/);
+  const fd = arq.votar(caminho(110, [[109, 20], [110, 10], [100, 10], [106, 8], [100, 8], [106.5, 9]]));
+  assert.equal(fd.direction, 'CALL'); assert.match(fd.reason, /Fundo duplo/);
+  // antes de romper o vale, nada
+  assert.equal(arq.votar(caminho(100, [[101, 20], [100, 10], [110, 10], [104, 8], [110, 8], [105, 7]])).direction, null);
+});
+
+test('ZONAS: compra no suporte com 3 toques e vende na resistência', () => {
+  const z = robo('zonas');
+  const sup = z.votar(caminho(105, [[100, 10], [106, 10], [100, 10], [106, 10], [100, 10], [106, 10], [100.2, 9], [100.6, 1]]));
+  assert.equal(sup.direction, 'CALL'); assert.match(sup.reason, /Suporte .* 3 vezes/);
+  const res = z.votar(caminho(101, [[106, 10], [100, 10], [106, 10], [100, 10], [106, 10], [100, 10], [105.8, 9], [105.4, 1]]));
+  assert.equal(res.direction, 'PUT'); assert.match(res.reason, /Resistência/);
+  // só 2 toques: ainda não é zona forte
+  assert.equal(z.votar(caminho(105, [[100, 10], [106, 10], [100, 10], [106, 10], [100.2, 9], [100.6, 1]])).direction, null);
 });

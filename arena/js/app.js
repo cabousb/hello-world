@@ -122,8 +122,8 @@ function lerFiltros() {
     usarCastigo: $('#usarCastigo').checked,
     castigoPerdas: Math.max(1, +$('#castigoPerdas').value || 2), castigoMin: Math.max(1, +$('#castigoMin').value || 15),
     // consenso: 0 = desligado
-    concordancia: $('#usarConcordancia').checked ? Math.min(11, Math.max(1, +$('#concordancia').value || 4)) : 0,
-    veto: $('#usarVeto').checked ? Math.min(11, Math.max(1, +$('#veto').value || 3)) : 0,
+    concordancia: $('#usarConcordancia').checked ? Math.min(TODOS.length, Math.max(1, +$('#concordancia').value || 2)) : 0,
+    veto: $('#usarVeto').checked ? Math.min(TODOS.length, Math.max(1, +$('#veto').value || 2)) : 0,
   };
 }
 function salvarFiltros() {

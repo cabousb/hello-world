@@ -1,4 +1,4 @@
-// Arena de Estratégias: os 12 "robôs" e os indicadores que eles usam.
+// Arena de Estratégias: os robôs e os indicadores que eles usam.
 // Tudo aqui é função pura (recebe velas, devolve um voto), para dar para testar no Node.
 // Vela: { t, open, high, low, close }
 
@@ -44,8 +44,8 @@ const ultimo = (arr) => arr[arr.length - 1];
 const penultimo = (arr) => arr[arr.length - 2];
 const SEM_VOTO = (reason) => ({ direction: null, confidence: 0, reason });
 
-// ---------- os 12 robôs ----------
-export const ROBOS = [
+// ---------- os 11 robôs clássicos (fora da disputa por enquanto; para voltar, ver ATIVOS no fim) ----------
+export const ROBOS_CLASSICOS = [
   {
     id: 'carcara', name: 'SURFISTA', role: 'Segue a tendência', cor: '#4a9eff',
     votar(c) {
@@ -191,11 +191,11 @@ export const ROBOS = [
   },
 ];
 
-// O 12º robô vota em consenso dos outros 11.
+// Vota em consenso dos outros robôs.
 export const CONSELHO = {
   id: 'conselho', name: 'CONSELHO', role: 'Vota em consenso', cor: '#d9dbe8',
   votar(c, votos) {
-    const v = votos ?? ROBOS.map((r) => r.votar(c));
+    const v = votos ?? ROBOS_CLASSICOS.map((r) => r.votar(c));
     const call = v.filter((x) => x.direction === 'CALL').length, put = v.filter((x) => x.direction === 'PUT').length;
     const total = call + put;
     if (total < 3 || call === put) return SEM_VOTO(`Placar ${call} × ${put}: sem maioria.`);
@@ -205,9 +205,158 @@ export const CONSELHO = {
   },
 };
 
-export const TODOS = [...ROBOS, CONSELHO];
+// ---------- topos e fundos (base dos 3 robôs novos) ----------
+// Topo: máxima acima das k velas da esquerda e não superada pelas k da direita. Fundo: o mesmo com a mínima.
+// As últimas k velas ainda não confirmam topo nem fundo.
+export function pivos(c, k = 3) {
+  const out = [];
+  for (let i = k; i < c.length - k; i++) {
+    const esq = c.slice(i - k, i), dir = c.slice(i + 1, i + k + 1);
+    if (esq.every((x) => x.high < c[i].high) && dir.every((x) => x.high <= c[i].high)) out.push({ i, tipo: 'topo', preco: c[i].high });
+    if (esq.every((x) => x.low > c[i].low) && dir.every((x) => x.low >= c[i].low)) out.push({ i, tipo: 'fundo', preco: c[i].low });
+  }
+  return out;
+}
 
-// Regras de consenso (opcionais): conta os votos dos 11 robôs (o Conselho não conta, ele só resume os outros).
+// Junta preços próximos (até `tol`) numa zona; `toques` = quantos topos/fundos caíram nela.
+export function zonas(precos, tol) {
+  const zs = [];
+  for (const p of [...precos].sort((x, y) => x - y)) {
+    const z = ultimo(zs);
+    if (z && p - z.nivel <= tol) { z.soma += p; z.toques++; z.nivel = z.soma / z.toques; }
+    else zs.push({ nivel: p, soma: p, toques: 1 });
+  }
+  return zs.map(({ nivel, toques }) => ({ nivel, toques }));
+}
+
+const fmt = (x) => String(+x.toPrecision(6));
+const pct = (x) => `${Math.round(x * 100)}%`;
+
+// Fechou além da linha agora, e em pelo menos uma das 3 velas anteriores ainda não tinha passado (rompimento fresco).
+// `linha(i)` dá o nível da linha na vela i (reta ou inclinada).
+function rompeuAgora(c, linha, dir, a) {
+  const n = c.length - 1;
+  const passou = (i) => (dir === 'CALL' ? c[i].close > linha(i) : c[i].close < linha(i));
+  const longe = Math.abs(c[n].close - linha(n)) > 1.5 * a; // já correu demais: perdeu a entrada
+  return passou(n) && !longe && [n - 1, n - 2, n - 3].some((i) => i >= 0 && !passou(i));
+}
+
+// ---------- os 3 robôs em campo ----------
+export const ROBOS = [
+  {
+    id: 'zonas', name: 'ZONAS', role: 'Suporte e resistência por toques', cor: '#a6e22e',
+    votar(c) {
+      if (c.length < 40) return SEM_VOTO('Poucas velas.');
+      const a = ultimo(atr(c)), b = ultimo(c), ant = penultimo(c), tol = a * 0.5;
+      const piv = pivos(c).filter((x) => x.i >= c.length - 100);
+      const fortes = zonas(piv.map((x) => x.preco), tol).filter((z) => z.toques >= 3);
+      if (!fortes.length) return SEM_VOTO('Nenhuma zona com 3 ou mais toques nas últimas 100 velas.');
+      const range = b.high - b.low || 1e-9;
+      const achados = [];
+      for (const z of fortes) {
+        const nota = clamp(0.35 + 0.1 * Math.min(z.toques, 5)); // 3 toques = 65, 4 = 75, 5 ou mais = 85
+        // suporte: veio de cima, encostou na zona e fechou acima dela, com rejeição (vela verde ou pavio longo embaixo)
+        const rejeitouBaixo = b.close > b.open || (Math.min(b.open, b.close) - b.low) / range > 0.4;
+        if (ant.close > z.nivel && b.low <= z.nivel + tol && b.close > z.nivel && rejeitouBaixo)
+          achados.push({ direction: 'CALL', confidence: nota, reason: `Suporte em ${fmt(z.nivel)} já segurou o preço ${z.toques} vezes; a vela encostou e fechou acima: compro.` });
+        // resistência: veio de baixo, encostou e fechou abaixo, com rejeição
+        const rejeitouCima = b.close < b.open || (b.high - Math.max(b.open, b.close)) / range > 0.4;
+        if (ant.close < z.nivel && b.high >= z.nivel - tol && b.close < z.nivel && rejeitouCima)
+          achados.push({ direction: 'PUT', confidence: nota, reason: `Resistência em ${fmt(z.nivel)} já segurou o preço ${z.toques} vezes; a vela encostou e fechou abaixo: vendo.` });
+      }
+      achados.sort((x, y) => y.confidence - x.confidence);
+      if (!achados.length) return SEM_VOTO(`${fortes.length} zona(s) mapeada(s), mas o preço não está testando nenhuma agora.`);
+      if (achados.length > 1 && achados[1].direction !== achados[0].direction && achados[1].confidence === achados[0].confidence)
+        return SEM_VOTO('Preço espremido entre um suporte e uma resistência de mesma força: fico de fora.');
+      return achados[0];
+    },
+  },
+  {
+    id: 'fibo', name: 'FIBONACCI', role: 'Recuo de 38,2% a 61,8%', cor: '#ffcc33',
+    votar(c) {
+      const jan = c.slice(-60);
+      if (jan.length < 60) return SEM_VOTO('Poucas velas.');
+      const a = ultimo(atr(c)), b = ultimo(c), n = jan.length - 1;
+      let iH = 0, iL = 0;
+      jan.forEach((x, i) => { if (x.high > jan[iH].high) iH = i; if (x.low < jan[iL].low) iL = i; });
+      const H = jan[iH].high, L = jan[iL].low, faixa = H - L;
+      if (faixa < 4 * a) return SEM_VOTO('Sem um movimento forte para medir: topo e fundo muito perto.');
+      const alta = iL < iH, iFim = alta ? iH : iL;
+      const palavra = alta ? 'alta' : 'baixa';
+      if (n - iFim < 3) return SEM_VOTO(`O ${alta ? 'topo' : 'fundo'} é muito recente: ainda não houve recuo para medir.`);
+      const depois = jan.slice(iFim + 1);
+      const r = alta ? (H - b.close) / faixa : (b.close - L) / faixa;
+      const pior = alta ? (H - Math.min(...depois.map((x) => x.low))) / faixa : (Math.max(...depois.map((x) => x.high)) - L) / faixa;
+      if (pior > 0.786) return SEM_VOTO(`O recuo chegou a ${pct(pior)} da ${palavra}, passou dos 78,6%: a tendência perdeu força.`);
+      if (r < 0.382 || r > 0.7) return SEM_VOTO(`Recuo de ${pct(r)} da ${palavra}: fora da zona de 38,2% a 61,8%.`);
+      const virou = alta ? b.close > b.open : b.close < b.open;
+      if (!virou) return SEM_VOTO(`Recuo de ${pct(r)} da ${palavra}, dentro da zona, mas a vela ainda não virou.`);
+      // nota maior perto da "zona de ouro" (50% a 61,8%)
+      const nota = clamp(0.55 + 0.3 * clamp(1 - Math.abs(r - 0.56) / 0.2));
+      return alta
+        ? { direction: 'CALL', confidence: nota, reason: `Alta de ${fmt(L)} até ${fmt(H)}; o preço recuou ${pct(r)} (zona do Fibonacci) e a vela fechou verde: compro a volta da alta.` }
+        : { direction: 'PUT', confidence: nota, reason: `Baixa de ${fmt(H)} até ${fmt(L)}; o preço repicou ${pct(r)} (zona do Fibonacci) e a vela fechou vermelha: vendo a volta da baixa.` };
+    },
+  },
+  {
+    id: 'figuras', name: 'ARQUITETO', role: 'Padrões gráficos', cor: '#b57bff',
+    votar(c) {
+      if (c.length < 40) return SEM_VOTO('Poucas velas.');
+      const a = ultimo(atr(c)), n = c.length - 1;
+      const piv = pivos(c).filter((x) => x.i >= n - 60);
+      const topos = piv.filter((x) => x.tipo === 'topo'), fundos = piv.filter((x) => x.tipo === 'fundo');
+      const minEntre = (i, j) => Math.min(...c.slice(i + 1, j).map((x) => x.low));
+      const maxEntre = (i, j) => Math.max(...c.slice(i + 1, j).map((x) => x.high));
+      const reta = (p1, p2) => (i) => p1.preco + ((p2.preco - p1.preco) * (i - p1.i)) / (p2.i - p1.i);
+      const achados = [];
+
+      // Ombro-cabeça-ombro (e o invertido): cabeça acima dos dois ombros, ombros parecidos, rompe a linha do pescoço.
+      if (topos.length >= 3) {
+        const [o1, cab, o2] = topos.slice(-3);
+        const pescoco = (minEntre(o1.i, cab.i) + minEntre(cab.i, o2.i)) / 2;
+        if (cab.preco > Math.max(o1.preco, o2.preco) + 0.5 * a && Math.abs(o1.preco - o2.preco) <= a && rompeuAgora(c, () => pescoco, 'PUT', a))
+          achados.push({ direction: 'PUT', confidence: 0.78, reason: `Ombro-cabeça-ombro: cabeça em ${fmt(cab.preco)}, ombros em ${fmt(o1.preco)} e ${fmt(o2.preco)}; rompeu o pescoço em ${fmt(pescoco)}: vendo.` });
+      }
+      if (fundos.length >= 3) {
+        const [o1, cab, o2] = fundos.slice(-3);
+        const pescoco = (maxEntre(o1.i, cab.i) + maxEntre(cab.i, o2.i)) / 2;
+        if (cab.preco < Math.min(o1.preco, o2.preco) - 0.5 * a && Math.abs(o1.preco - o2.preco) <= a && rompeuAgora(c, () => pescoco, 'CALL', a))
+          achados.push({ direction: 'CALL', confidence: 0.78, reason: `Ombro-cabeça-ombro invertido: cabeça em ${fmt(cab.preco)}; rompeu o pescoço em ${fmt(pescoco)} para cima: compro.` });
+      }
+
+      // Topo duplo e fundo duplo: dois topos (ou fundos) quase iguais e o preço rompe o vale (ou pico) entre eles.
+      if (topos.length >= 2) {
+        const [t1, t2] = topos.slice(-2);
+        const vale = minEntre(t1.i, t2.i);
+        if (t2.i - t1.i > 3 && Math.abs(t1.preco - t2.preco) <= 0.5 * a && Math.max(t1.preco, t2.preco) - vale >= 1.5 * a && rompeuAgora(c, () => vale, 'PUT', a))
+          achados.push({ direction: 'PUT', confidence: 0.72, reason: `Topo duplo em ${fmt(t1.preco)} e ${fmt(t2.preco)}; rompeu o vale em ${fmt(vale)}: vendo.` });
+      }
+      if (fundos.length >= 2) {
+        const [f1, f2] = fundos.slice(-2);
+        const pico = maxEntre(f1.i, f2.i);
+        if (f2.i - f1.i > 3 && Math.abs(f1.preco - f2.preco) <= 0.5 * a && pico - Math.min(f1.preco, f2.preco) >= 1.5 * a && rompeuAgora(c, () => pico, 'CALL', a))
+          achados.push({ direction: 'CALL', confidence: 0.72, reason: `Fundo duplo em ${fmt(f1.preco)} e ${fmt(f2.preco)}; rompeu o pico em ${fmt(pico)}: compro.` });
+      }
+
+      // Triângulo: topos descendo e fundos subindo (o preço se espreme); entra no lado em que romper.
+      if (topos.length >= 2 && fundos.length >= 2) {
+        const [t1, t2] = topos.slice(-2), [f1, f2] = fundos.slice(-2);
+        if (t2.preco < t1.preco - 0.2 * a && f2.preco > f1.preco + 0.2 * a) {
+          if (rompeuAgora(c, reta(t1, t2), 'CALL', a)) achados.push({ direction: 'CALL', confidence: 0.65, reason: 'Triângulo (topos descendo e fundos subindo) rompido para cima: compro.' });
+          if (rompeuAgora(c, reta(f1, f2), 'PUT', a)) achados.push({ direction: 'PUT', confidence: 0.65, reason: 'Triângulo (topos descendo e fundos subindo) rompido para baixo: vendo.' });
+        }
+      }
+
+      achados.sort((x, y) => y.confidence - x.confidence);
+      return achados[0] ?? SEM_VOTO('Nenhuma figura rompendo agora (ombro-cabeça-ombro, topo/fundo duplo, triângulo).');
+    },
+  },
+];
+
+// Quem está em campo. Para trazer os clássicos de volta: [...ROBOS_CLASSICOS, CONSELHO] (ou somar aos novos).
+export const TODOS = [...ROBOS];
+
+// Regras de consenso (opcionais): conta os votos dos robôs em campo (o Conselho, se estiver, não conta: ele só resume os outros).
 // concordancia: mínimo de robôs na direção da entrada, contando o vencedor (0 = desligado).
 // veto: com essa quantidade ou mais na direção contrária, não entra (0 = desligado).
 // Devolve null se a entrada passa, ou o motivo do bloqueio.
@@ -222,10 +371,9 @@ export function barrarPorConsenso(votosBase, direcao, { concordancia = 0, veto =
 // Todos votam; ganha quem tiver a maior nota acima da mínima e passar nas regras de consenso.
 // `bloqueados`: chaves "robô:direção" de castigo; esses votos não podem vencer.
 // `barrado`: o candidato de maior nota que as regras de consenso impediram (para explicar na tela).
-export function disputa(velas, { notaMinima = 0.55, equipe = TODOS.map((r) => r.id), bloqueados = [], concordancia = 0, veto = 0 } = {}) {
-  const votosBase = ROBOS.map((r) => ({ robo: r, ...safe(() => r.votar(velas)) }));
-  const consenso = { robo: CONSELHO, ...safe(() => CONSELHO.votar(velas, votosBase)) };
-  const votos = [...votosBase, consenso].filter((v) => equipe.includes(v.robo.id));
+export function disputa(velas, { notaMinima = 0.55, robos = TODOS, bloqueados = [], concordancia = 0, veto = 0 } = {}) {
+  const votosBase = robos.filter((r) => r !== CONSELHO).map((r) => ({ robo: r, ...safe(() => r.votar(velas)) }));
+  const votos = robos.includes(CONSELHO) ? [...votosBase, { robo: CONSELHO, ...safe(() => CONSELHO.votar(velas, votosBase)) }] : votosBase;
   const candidatos = votos
     .filter((v) => v.direction && v.confidence >= notaMinima && !bloqueados.includes(`${v.robo.id}:${v.direction}`))
     .sort((a, b) => b.confidence - a.confidence);
