@@ -1,4 +1,4 @@
-import { regrasSobeDesce } from './duracoes.js?v=295e2f3b';
+import { regrasSobeDesce } from './duracoes.js?v=35b21391';
 
 // Conexão com a Deriv (API nova, developers.deriv.com), SÓ na conta demo.
 // Fluxo: token pessoal (PAT) + App ID → lista as contas (REST) → pega a conta demo

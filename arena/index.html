@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=295e2f3b" />
+  <link rel="stylesheet" href="style.css?v=35b21391" />
 </head>
 <body>
   <header>
@@ -94,10 +94,11 @@
         <div><small>Operações</small><b id="ops">0</b></div>
         <div><small>Resultado total</small><b id="lucroTotal">—</b></div>
       </div>
-      <div class="tempos so-deriv">
-        <div class="topo-tempos"><small>Tempos liberados na Deriv para "sobe ou desce"</small><button id="atualizarTempos" class="secundario">Atualizar</button></div>
+      <details class="tempos so-deriv">
+        <summary>Tabela completa de tempos liberados na Deriv <small>(ativo × tempo gráfico)</small></summary>
+        <div class="topo-tempos"><small>"Sobe ou desce": ✓ = a Deriv aceita esse tempo nesse ativo</small><button id="atualizarTempos" class="secundario">Atualizar</button></div>
         <div id="tabelaTempos" class="rolagem"><small>Conecte a conta demo para ver os ativos e os tempos liberados.</small></div>
-      </div>
+      </details>
 
     </section>
 
@@ -117,6 +118,6 @@
     </section>
   </main>
 
-  <script type="module" src="js/app.js?v=295e2f3b"></script>
+  <script type="module" src="js/app.js?v=35b21391"></script>
 </body>
 </html>
