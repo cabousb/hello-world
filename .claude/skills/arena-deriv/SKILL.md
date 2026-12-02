@@ -44,7 +44,7 @@ Responda sempre em **português do Brasil**, curto e sem jargão. Se a resposta 
 ## Estado atual (02/12/2026)
 - Deriv: Forex em **15m** (mínimo da Deriv para sobe/desce em forex; 5m é recusado), Sintéticos em **5m** (aceitam a partir de 15s). Cada grupo tem seu seletor.
 - Notícias pausam só o Forex; os Sintéticos seguem.
-- Último PR aberto: **#23** (concordância e veto). Confira com `gh api repos/cabousb/hello-world/pulls/23 --jq '{state,merged}'`.
+- Tudo até o PR **#23** (concordância e veto) já foi mergeado. Esta skill veio no PR seguinte. Para ver PRs abertos: `gh api "repos/cabousb/hello-world/pulls?state=open" --jq '.[]|{number,title}'`.
 - Resultados na demo foram ruins: os robôs são regras simples de análise técnica, sem garantia. Precisam acertar mais que o "Precisa para empatar" (~52–54% com payout de 87–92%). Nos Sintéticos o preço é aleatório por construção. Recomende sempre medir na demo antes de qualquer conclusão e nunca prometer lucro.
 
 ## Ideias que ele pode pedir depois
