@@ -22,7 +22,18 @@ Dinheiro virtual: simulado aqui ou na conta demo da Deriv. Nenhuma conta real é
 4. No Dashboard, em **API tokens**, crie um token pessoal (PAT) com os escopos **trade** e **account_manage**. Copie na hora: ele não aparece de novo.
    (O account_manage serve para contas antigas: se a sua ainda não tiver conta demo no sistema novo, o app cria uma.)
 5. Na Arena, escolha o modo **Deriv · conta demo**, cole o App ID e o token e clique em **Conectar conta demo**.
-6. Escolha o tempo gráfico do Forex (a Deriv só aceita a partir de 15m) e o dos Sintéticos (ex.: 5m), marque os ativos e ligue os robôs.
+6. Escolha o **tipo de contrato**:
+   - **Sobe ou desce**: vencimento fixo. O Forex só aceita a partir de 15m.
+   - **Multiplicador**: sem vencimento. A operação fecha no stop loss, no take profit ou depois de X velas. Aceita qualquer tempo gráfico, inclusive Forex em 5m.
+7. Escolha o tempo gráfico do Forex e o dos Sintéticos, marque os ativos e ligue os robôs.
+
+## Multiplicador (stop e alvo)
+
+- **Stop (× ATR)**: o stop fica a essa distância do preço de entrada, medida no tamanho médio das velas (ATR). Padrão 1,5.
+- **Alvo (× o stop)**: o take profit é esse múltiplo do stop. Com 2, ganha o dobro do que arrisca.
+- **Fechar sozinho depois de (velas)**: se nem o stop nem o alvo forem atingidos, a Arena vende a mercado. Padrão 8.
+- A Arena usa a **menor alavancagem** do ativo (ex.: ×100 no EUR/USD, ×40 no Volatility 100) e converte a distância em dinheiro: valor × alavancagem × (distância ÷ preço). Se ficar fora dos limites da Deriv, o stop é ajustado (no máximo, o valor apostado).
+- O "Precisa para empatar" passa a usar o ganho e a perda médios de verdade. Com alvo 2, fica perto de 34% (mais a comissão).
 
 ## Os robôs em campo
 

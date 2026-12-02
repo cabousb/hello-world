@@ -20,7 +20,7 @@ const { chromium } = require('playwright');
   await p.routeWebSocket(/derivws/, (ws) => {
     ws.onMessage((raw) => {
       const m = JSON.parse(raw), r = (o) => ws.send(JSON.stringify({ ...o, req_id: m.req_id, echo_req: m }));
-      vistos.push('WS ' + Object.keys(m).filter(k => k !== 'req_id')[0] + (m.underlying_symbol ? ' ' + m.underlying_symbol + ' ' + m.contract_type + ' ' + m.duration + m.duration_unit : '') + (m.granularity ? ' ' + m.ticks_history + ' g=' + m.granularity : ''));
+      vistos.push('WS ' + Object.keys(m).filter(k => k !== 'req_id')[0] + (m.underlying_symbol ? ' ' + m.underlying_symbol + ' ' + m.contract_type + (m.multiplier ? ' x' + m.multiplier + (m.limit_order ? ' SL ' + m.limit_order.stop_loss + ' TP ' + m.limit_order.take_profit : '') : ' ' + m.duration + m.duration_unit) : '') + (m.granularity ? ' ' + m.ticks_history + ' g=' + m.granularity : ''));
       if (m.balance) return r({ msg_type: 'balance', balance: { balance: saldo, currency: 'USD', id: 'b1' }, subscription: { id: 'b1' } });
       if (m.ticks_history) { let x = 1.09; const now = Math.floor(Date.now()/60000)*60; const c = [];
         for (let i = 119; i >= 0; i--) { const o = x; x += (Math.random()-.5)*0.0008; c.push({ epoch: now - i*60, open: o, high: Math.max(o,x)+0.0002, low: Math.min(o,x)-0.0002, close: x }); }
@@ -37,12 +37,20 @@ const { chromium } = require('playwright');
         { contract_type: 'CALL', expiry_type: 'intraday', min_contract_duration: '15m', max_contract_duration: '1d' },
         { contract_type: 'CALL', expiry_type: 'daily', min_contract_duration: '1d', max_contract_duration: '365d' } ] } });
       if (m.contracts_for) return r({ msg_type: 'contracts_for', contracts_for: { available: [{ contract_type: 'CALL', expiry_type: 'intraday', min_contract_duration: '1m' }, { contract_type: 'CALL', expiry_type: 'tick', min_contract_duration: '5t' }] } });
+      if (m.proposal && /^MULT/.test(m.contract_type)) {
+        const extra = Object.keys(m).filter(k => !['proposal','amount','basis','contract_type','currency','multiplier','underlying_symbol','limit_order','req_id'].includes(k));
+        if (extra.length || m.duration) return r({ msg_type: 'proposal', error: { code: 'InputValidationFailed', message: 'Properties not allowed: ' + extra.join(',') } });
+        const vp = { stake: { min: '1.00', max: '2000.00' }, stop_loss: { min: '0.30', max: String(m.amount) }, take_profit: { min: '0.10', max: '500.00' } };
+        const lo = m.limit_order ? { stop_loss: { order_amount: -m.limit_order.stop_loss, value: '1.08900' }, take_profit: { order_amount: m.limit_order.take_profit, value: '1.09500' } } : {};
+        return r({ msg_type: 'proposal', proposal: { id: 'prop' + (++cid), ask_price: m.amount, payout: 0, spot: 1.09123, spot_time: 1, date_start: 1, longcode: 'x', multiplier: m.multiplier, validation_params: vp, limit_order: lo } });
+      }
+      if (m.sell) return r({ msg_type: 'sell', sell: { contract_id: m.sell, sold_for: 9.5 } });
       if (m.proposal) return r({ msg_type: 'proposal', proposal: { id: 'prop' + (++cid), ask_price: m.amount, payout: +(m.amount*1.87).toFixed(2), spot: 1.09123, spot_time: 1, date_start: 1, longcode: 'x' } });
       if (m.buy) { saldo -= m.price; ws.send(JSON.stringify({ msg_type: 'balance', balance: { balance: saldo, currency: 'USD', id: 'b1' }, subscription: { id: 'b1' } }));
         return r({ msg_type: 'buy', buy: { contract_id: cid, buy_price: m.price, payout: +(m.price*1.87).toFixed(2), balance_after: saldo, longcode: 'x', purchase_time: 1, shortcode: 'x', start_time: 1, transaction_id: 1 } }); }
       if (m.proposal_open_contract) {
         r({ msg_type: 'proposal_open_contract', proposal_open_contract: { contract_id: m.contract_id, is_sold: 0, status: 'open', profit: '0', current_spot: '1.09123' }, subscription: { id: 'poc' + m.contract_id } });
-        setTimeout(() => { const won = Math.random() < .5; const profit = won ? 8.7 : -10; if (won) saldo += 18.7;
+        setTimeout(() => { const won = Math.random() < .5; const profit = won ? 8.7 : -10; // no multiplicador o app usa o sinal do lucro if (won) saldo += 18.7;
           ws.send(JSON.stringify({ msg_type: 'proposal_open_contract', req_id: m.req_id, proposal_open_contract: { contract_id: m.contract_id, is_sold: 1, status: won ? 'won':'lost', profit: String(profit), entry_spot: '1.09123', exit_spot: won ? '1.09150' : '1.09100' }, subscription: { id: 'poc' + m.contract_id } }));
           ws.send(JSON.stringify({ msg_type: 'balance', balance: { balance: saldo, currency: 'USD', id: 'b1' }, subscription: { id: 'b1' } })); }, 2500);
         return; }
@@ -68,6 +76,13 @@ const { chromium } = require('playwright');
   await p.click('#botao'); await p.waitForTimeout(9000);
   console.log('COM NOTICIA ' + agora + ':\n' + [...new Set(vistos.filter(v => /proposal |ticks_history/.test(v)))].join('\n'));
   console.log('fala:', await p.textContent('#fala'));
+  // MULTIPLICADOR: Forex em 5m (sem a trava de 15m), stop e alvo em dinheiro
+  await p.fill('#noticias', ''); await p.click('#botao'); await p.waitForTimeout(2500);
+  await p.selectOption('#contrato', 'mult'); await p.selectOption('#tempoForex', '5'); await p.waitForTimeout(300);
+  console.log('lista mult:', (await p.locator('.ativo').allTextContents()).join(' | '));
+  vistos.length = 0; await p.click('#botao'); await p.waitForTimeout(9000); await p.click('#botao'); await p.waitForTimeout(3000);
+  console.log('MULT:\n' + [...new Set(vistos.filter(v => /proposal |ticks_history|sell/.test(v)))].join('\n'));
+  console.log('diario:', (await p.locator('#diario tr').allTextContents()).slice(0, 3).join(' | '));
   await p.locator('.controles').screenshot({ path: require('path').join(require('os').tmpdir(), 'grupos.png') });
   console.log('erros', errs); await b.close();
 })();

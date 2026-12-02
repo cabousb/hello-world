@@ -37,6 +37,20 @@
         <label class="linha"><input id="lembrar" type="checkbox" /> Lembrar neste aparelho</label>
         <button id="conectar" class="secundario forte">Conectar conta demo</button>
         <small id="statusDeriv">Desconectado. Veja o passo a passo no README da pasta arena.</small>
+        <label>Tipo de contrato
+          <select id="contrato">
+            <option value="opcoes">Sobe ou desce (vencimento fixo)</option>
+            <option value="mult">Multiplicador (stop e alvo)</option>
+          </select>
+        </label>
+        <div class="so-mult">
+          <div class="dupla">
+            <label>Stop (× ATR)<input id="stopAtr" type="number" value="1.5" min="0.2" step="0.1" /></label>
+            <label>Alvo (× o stop)<input id="alvo" type="number" value="2" min="0.2" step="0.1" /></label>
+          </div>
+          <label>Fechar sozinho depois de (velas)<input id="fecharVelas" type="number" value="8" min="1" /></label>
+          <small>O stop fica a X vezes o tamanho médio das velas (ATR) e o alvo a Y vezes o stop. Com alvo 2, ganha o dobro do que arrisca e empata acertando uns 34%. Usa a menor alavancagem do ativo. No multiplicador o Forex aceita qualquer tempo gráfico.</small>
+        </div>
         <small>Tempo gráfico de cada grupo (vela analisada e duração da operação)</small>
         <div class="dupla">
           <label>Forex<select id="tempoForex"><option value="1">1 minuto</option><option value="2">2 minutos</option><option value="3">3 minutos</option><option value="5">5 minutos</option><option value="10">10 minutos</option><option value="15">15 minutos</option><option value="30">30 minutos</option><option value="60">1 hora</option></select></label>

@@ -79,4 +79,7 @@ Passo a passo do que foi feito, em ordem, com o motivo de cada decisão.
 | #23 | Concordância mínima e veto |
 
 ## 10. Teste com 3 estratégias novas
-Ele perguntou se dava para ter suporte e resistência, Fibonacci e padrões gráficos e pediu: "tira todos os robôs e coloca esses três". Fiz ZONAS, FIBONACCI e ARQUITETO sobre um detector de topos e fundos (`pivos`). Os clássicos ficaram guardados em `ROBOS_CLASSICOS` para voltarem fácil.
+Ele perguntou se dava para ter suporte e resistência, Fibonacci e padrões gráficos e pediu: "tira todos os robôs e coloca esses três". Fiz ZONAS, FIBONACCI e ARQUITETO sobre um detector de topos e fundos (`pivos`). Os clássicos ficaram guardados em `ROBOS_CLASSICOS` para voltarem fácil (PR #25).
+
+## 11. Multiplicadores
+Ele disse que opções (sobe/desce) não são o caminho. Sugeri backtest + multiplicadores; ele escolheu os multiplicadores. Fiz o tipo de contrato no modo Deriv, com stop por ATR, alvo × stop e venda depois de N velas (PR #26).
