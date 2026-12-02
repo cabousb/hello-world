@@ -47,7 +47,7 @@ const SEM_VOTO = (reason) => ({ direction: null, confidence: 0, reason });
 // ---------- os 12 robôs ----------
 export const ROBOS = [
   {
-    id: 'carcara', name: 'CARCARÁ', role: 'Segue a tendência', cor: '#4a9eff',
+    id: 'carcara', name: 'SURFISTA', role: 'Segue a tendência', cor: '#4a9eff',
     votar(c) {
       const cl = c.map((x) => x.close);
       const r = ultimo(ema(cl, 9)), l = ultimo(ema(cl, 21));
@@ -59,7 +59,7 @@ export const ROBOS = [
     },
   },
   {
-    id: 'garca', name: 'GARÇA', role: 'Espera o recuo', cor: '#22d3ee',
+    id: 'garca', name: 'SNIPER', role: 'Espera o recuo', cor: '#22d3ee',
     votar(c) {
       const cl = c.map((x) => x.close);
       const e13 = ultimo(ema(cl, 13)), e34 = ultimo(ema(cl, 34)), a = ultimo(atr(c));
@@ -72,7 +72,7 @@ export const ROBOS = [
     },
   },
   {
-    id: 'jabuti', name: 'JABUTI', role: 'Suporte e resistência', cor: '#a6e22e',
+    id: 'jabuti', name: 'MURALHA', role: 'Suporte e resistência', cor: '#a6e22e',
     votar(c) {
       const ult = c.slice(-31, -1);
       if (ult.length < 30) return SEM_VOTO('Poucas velas.');
@@ -85,7 +85,7 @@ export const ROBOS = [
     },
   },
   {
-    id: 'onca', name: 'ONÇA', role: 'Caça rompimentos', cor: '#ffb02e',
+    id: 'onca', name: 'ROMPEDOR', role: 'Caça rompimentos', cor: '#ffb02e',
     votar(c) {
       const ant = c.slice(-21, -1);
       if (ant.length < 20) return SEM_VOTO('Poucas velas.');
@@ -97,7 +97,7 @@ export const ROBOS = [
     },
   },
   {
-    id: 'tucano', name: 'TUCANO', role: 'Cruzamento do MACD', cor: '#b57bff',
+    id: 'tucano', name: 'MAESTRO', role: 'Cruzamento do MACD', cor: '#b57bff',
     votar(c) {
       const cl = c.map((x) => x.close);
       const e12 = ema(cl, 12), e26 = ema(cl, 26);
@@ -113,7 +113,7 @@ export const ROBOS = [
     },
   },
   {
-    id: 'coruja', name: 'CORUJA', role: 'Lê o RSI', cor: '#ff6bd6',
+    id: 'coruja', name: 'TERMÔMETRO', role: 'Lê o RSI', cor: '#ff6bd6',
     votar(c) {
       const r = ultimo(rsi(c.map((x) => x.close)));
       if (r === null) return SEM_VOTO('Poucas velas.');
@@ -123,7 +123,7 @@ export const ROBOS = [
     },
   },
   {
-    id: 'arara', name: 'ARARA', role: 'Estocástico', cor: '#ff6a3d',
+    id: 'arara', name: 'PÊNDULO', role: 'Estocástico', cor: '#ff6a3d',
     votar(c) {
       if (c.length < 17) return SEM_VOTO('Poucas velas.');
       const k = (i) => {
@@ -139,7 +139,7 @@ export const ROBOS = [
     },
   },
   {
-    id: 'lobo', name: 'LOBO-GUARÁ', role: 'Bandas de Bollinger', cor: '#ffcc33',
+    id: 'lobo', name: 'ELÁSTICO', role: 'Bandas de Bollinger', cor: '#ffcc33',
     votar(c) {
       const cl = c.map((x) => x.close);
       const m = ultimo(sma(cl, 20)), s = ultimo(stdev(cl, 20));
@@ -151,7 +151,7 @@ export const ROBOS = [
     },
   },
   {
-    id: 'boto', name: 'BOTO', role: 'Volta à média', cor: '#2ecc71',
+    id: 'boto', name: 'ÍMÃ', role: 'Volta à média', cor: '#2ecc71',
     votar(c) {
       const cl = c.map((x) => x.close);
       const m = ultimo(sma(cl, 20)), a = ultimo(atr(c));
@@ -162,7 +162,7 @@ export const ROBOS = [
     },
   },
   {
-    id: 'sagui', name: 'SAGUI', role: 'Pega o impulso', cor: '#6c7bff',
+    id: 'sagui', name: 'FOGUETE', role: 'Pega o impulso', cor: '#6c7bff',
     votar(c) {
       if (c.length < 20) return SEM_VOTO('Poucas velas.');
       const ult = c.slice(-5);
@@ -174,7 +174,7 @@ export const ROBOS = [
     },
   },
   {
-    id: 'camaleao', name: 'CAMALEÃO', role: 'Padrões de vela', cor: '#ff5a5f',
+    id: 'camaleao', name: 'DETETIVE', role: 'Padrões de vela', cor: '#ff5a5f',
     votar(c) {
       if (c.length < 3) return SEM_VOTO('Poucas velas.');
       const a = penultimo(c), b = ultimo(c);
