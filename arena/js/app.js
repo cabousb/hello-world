@@ -1,10 +1,10 @@
 // Arena de Estratégias: tela, motor e dados de mercado.
 // Modos: Treino (dados aleatórios), Mercado real (Binance, simulado aqui)
 // e Deriv demo (operações de verdade na conta DEMO da Deriv, dinheiro virtual).
-import { TODOS, disputa, liquidar, velasSinteticas, proximaVela } from './estrategias.js?v=67e98882';
-import { Deriv } from './deriv.js?v=67e98882';
-import { TEMPOS, nomeTempo, liberado, menorLiberado, duracaoContrato } from './duracoes.js?v=67e98882';
-import { minutosBrasilia, lerHora, formatarHora, lerNoticias, podeOperar, registrarParaCastigo, castigados } from './filtros.js?v=67e98882';
+import { TODOS, disputa, liquidar, velasSinteticas, proximaVela } from './estrategias.js?v=a6fea76b';
+import { Deriv } from './deriv.js?v=a6fea76b';
+import { TEMPOS, nomeTempo, liberado, menorLiberado, duracaoContrato } from './duracoes.js?v=a6fea76b';
+import { minutosBrasilia, lerHora, formatarHora, lerNoticias, podeOperar, registrarParaCastigo, castigados } from './filtros.js?v=a6fea76b';
 
 // ---------- dados de mercado ----------
 // Binance: cotações públicas, sem chave, liberadas para o navegador (CORS).
@@ -436,16 +436,17 @@ function mostrarTempos() {
   for (const a of lista) {
     if (a.mercado !== grupo) { grupo = a.mercado; linhas += `<tr class="grupo"><td colspan="${TEMPOS.length + 1}">${nomeMercado(grupo)}</td></tr>`; }
     const r = st.regras[a.symbol];
-    const cel = TEMPOS.map((t) => (r === undefined ? '<td class="nao">…</td>' : liberado(r, t) && !st.recusados[`${a.symbol}:${t}`] ? '<td class="sim">✓</td>' : '<td class="nao">✗</td>')).join('');
+    const cel = TEMPOS.map((t) => (r === undefined ? '<td class="nao">…</td>' : r === null ? '<td class="nao">?</td>' : liberado(r, t) && !st.recusados[`${a.symbol}:${t}`] ? '<td class="sim">✓</td>' : '<td class="nao">✗</td>')).join('');
     linhas += `<tr class="${a.aberto ? '' : 'fechado'}"><td>${a.nome}${a.aberto ? '' : ' <i>fechado</i>'}</td>${cel}</tr>`;
   }
-  $('#tabelaTempos').innerHTML = `<table><thead><tr><th>Ativo</th>${TEMPOS.map((t) => `<th${t === tempo ? ' class="sim"' : ''}>${nomeTempo(t)}</th>`).join('')}</tr></thead><tbody>${linhas}</tbody></table>`;
+  $('#tabelaTempos').innerHTML = `<table><thead><tr><th>Ativo</th>${TEMPOS.map((t) => `<th${t === tempo ? ' class="sim"' : ''}>${nomeTempo(t)}</th>`).join('')}</tr></thead><tbody>${linhas}</tbody></table>${st.erroRegras ? `<small class="neg">"?" = a Deriv não respondeu as regras desse ativo: ${st.erroRegras}</small>` : ''}`;
 }
 
 // Busca na Deriv a lista de ativos e as regras de duração de cada um (aos poucos, para respeitar o limite da API).
 async function carregarTempos() {
   if (!st.deriv?.ws) return;
   $('#atualizarTempos').disabled = true;
+  st.erroRegras = null;
   try {
     const todos = await st.deriv.ativos();
     const ordem = (a) => (a.mercado === 'forex' ? 0 : a.mercado === 'synthetic_index' ? 1 : 2);
@@ -453,7 +454,8 @@ async function carregarTempos() {
       .sort((a, b) => ordem(a) - ordem(b) || a.nome.localeCompare(b.nome));
     listarAtivos(); mostrarTempos();
     for (const a of st.ativosDeriv) {
-      try { st.regras[a.symbol] = await st.deriv.regras(a.symbol); } catch { st.regras[a.symbol] = []; }
+      // Falha na consulta: regra desconhecida (null). O robô ainda pode tentar e a tabela mostra "?" com o motivo.
+      try { st.regras[a.symbol] = await st.deriv.regras(a.symbol); } catch (e) { st.regras[a.symbol] = null; st.erroRegras = e.message; }
       mostrarTempos();
       await dorme(300);
     }

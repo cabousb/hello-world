@@ -1,4 +1,4 @@
-import { regrasSobeDesce } from './duracoes.js?v=67e98882';
+import { regrasSobeDesce } from './duracoes.js?v=a6fea76b';
 
 // Conexão com a Deriv (API nova, developers.deriv.com), SÓ na conta demo.
 // Fluxo: token pessoal (PAT) + App ID → lista as contas (REST) → pega a conta demo
@@ -144,7 +144,7 @@ export class Deriv {
 
   // Regras de duração de "sobe ou desce" do ativo: [{ tipo, min, max }] em segundos.
   async regras(simbolo) {
-    const r = await this.pedir({ contracts_for: simbolo, currency: this.conta.currency });
+    const r = await this.pedir({ contracts_for: simbolo }); // a API nova só aceita o símbolo aqui
     return regrasSobeDesce(r.contracts_for?.available);
   }
 
