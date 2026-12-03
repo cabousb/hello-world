@@ -1,5 +1,5 @@
-import { regrasSobeDesce } from './duracoes.js?v=01e2f443';
-import { regrasMult, limitesMult } from './multiplicador.js?v=01e2f443';
+import { regrasSobeDesce } from './duracoes.js?v=29d54a0f';
+import { regrasMult, limitesMult } from './multiplicador.js?v=29d54a0f';
 
 // Conexão com a Deriv (API nova, developers.deriv.com), SÓ na conta demo.
 // Fluxo: token pessoal (PAT) + App ID → lista as contas (REST) → pega a conta demo
