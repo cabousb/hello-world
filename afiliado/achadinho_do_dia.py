@@ -162,6 +162,7 @@ def main(argv: list[str] | None = None) -> int:
     hoje = date.today()
     hist = json.loads(args.historico.read_text(encoding="utf-8")) if args.historico.is_file() else {}
     limite = (hoje - timedelta(days=14)).isoformat()
+    hist = {k: v for k, v in hist.items() if v != hoje.isoformat()}  # rodar de novo no mesmo dia refaz a escolha
     recentes = {k for k, v in hist.items() if v >= limite}
 
     pasta_dia = args.saida / hoje.isoformat()

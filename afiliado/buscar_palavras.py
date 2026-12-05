@@ -49,6 +49,7 @@ def main(argv: list[str] | None = None) -> int:
     cliente = ShopeeAfiliados(cfg.app_id, cfg.secret, cfg.endpoint, pausa_seg=1.0)
     resultado = {"data": date.today().isoformat(), "palavras": {}}
     filtros = pontuacao.Filtros(preco_minimo=10.0)  # mini itens de verão custam pouco
+    por_palavra: dict[str, list] = {}
     for palavra in ler_palavras(args.arquivo):
         vistos = {}
         for ordem in (ORDEM_MAIOR_COMISSAO, ORDEM_MAIS_VENDIDOS):
@@ -65,7 +66,14 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  [{palavra[:14]}] v={p.vendas} nota={p.avaliacao} preco={p.preco:.2f} "
                   f"com={p.taxa_comissao:.2f} desc={p.desconto_pct:.0f} {p.nome[:60]}")
         aprovados = [p for p in vistos.values() if pontuacao.passa_filtros(p, filtros)]
-        ranqueados = pontuacao.pontuar(aprovados)
+        for p in aprovados:
+            p.nicho = palavra
+        por_palavra[palavra] = aprovados
+        log.info("%-32s %d encontrados, %d aprovados", palavra, len(vistos), len(aprovados))
+
+    todos = pontuacao.pontuar([p for lista in por_palavra.values() for p in lista])
+    for palavra in por_palavra:
+        ranqueados = [p for p in todos if p.nicho == palavra]
         itens = []
         for i, p in enumerate(ranqueados[:8]):
             item = {
@@ -84,7 +92,6 @@ def main(argv: list[str] | None = None) -> int:
                 except Exception as e:  # noqa: BLE001
                     log.warning("Link curto falhou: %s", e)
             itens.append(item)
-        log.info("%-32s %d encontrados, %d aprovados", palavra, len(vistos), len(aprovados))
         resultado["palavras"][palavra] = itens
 
     args.saida.parent.mkdir(parents=True, exist_ok=True)
