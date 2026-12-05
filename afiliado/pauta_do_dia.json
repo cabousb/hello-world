@@ -1,0 +1,35 @@
+{
+  "data": "2026-12-05",
+  "fonte": "Gemini (conversa Automação Shopee Vídeos) + regras do projeto",
+  "evitar": ["garrafa térmica", "garrafa termica"],
+  "palavras": [
+    {
+      "palavra": "mini ventilador portatil",
+      "grupo": "calor",
+      "ganchos": ["Salva no calorão!", "Melhor compra do verão!"],
+      "legenda": "O calor chegou com tudo! Esse mini ventilador refresca qualquer canto e cabe na mochila. Toque no produto 👇 #verao #shopee #achadinhos",
+      "comentario": "Já salva pra não perder! Cores e preço de hoje aparecem tocando no produto 👇"
+    },
+    {
+      "palavra": "mini processador eletrico",
+      "grupo": "cozinha",
+      "ganchos": ["Nunca mais chore cortando!", "Cozinha muito mais rápida!"],
+      "legenda": "Chega de perder tempo picando tempero na mão! Esse mini processador USB facilita demais na cozinha. Toque no produto 👇 #cozinha #shopee",
+      "comentario": "Recarrega no USB e lava fácil. Veja o preço de hoje tocando no produto 👇"
+    },
+    {
+      "palavra": "luminaria led sensor",
+      "grupo": "casa",
+      "ganchos": ["Acende sozinha no escuro!", "Olha que ideia genial!"],
+      "legenda": "Acende sozinha quando você passa! Perfeita pro corredor, armário e quarto, sem fio nenhum. Toque no produto 👇 #casa #shopee #achadinhos",
+      "comentario": "Ótima pra escada e guarda-roupa. Veja os modelos tocando no produto 👇"
+    },
+    {
+      "palavra": "organizador geladeira hermetico",
+      "grupo": "casa",
+      "ganchos": ["Olha essa organização!", "Adeus bagunça no armário!"],
+      "legenda": "Geladeira organizada e comida fresca por mais tempo! Potes herméticos que encaixam certinho. Toque no produto 👇 #organizacao #shopee",
+      "comentario": "Dá pra ver os tamanhos e kits tocando no produto 👇"
+    }
+  ]
+}

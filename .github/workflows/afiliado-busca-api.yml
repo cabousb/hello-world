@@ -1,37 +1,66 @@
-# Busca pela Open API as palavras-chave de afiliado/palavras_do_dia.txt.
-# Roda quando esse arquivo muda nesta branch (a tarefa agendada do Claude faz o push todo dia)
-# e confere se os Secrets SHOPEE_APP_ID e SHOPEE_SECRET existem.
+# Busca pela Open API as palavras-chave de afiliado/pauta_do_dia.json, escolhe os 2 achadinhos
+# do dia e gera vídeo + capa + legenda + comentário. O resultado vai para a branch
+# "afiliado-saida" (pasta AAAA-MM-DD), de onde o Claude busca com git.
+# Roda quando a pauta muda nesta branch (a tarefa agendada do Claude faz esse push todo dia).
 name: Afiliado Shopee busca API
 
 on:
   push:
     branches: [claude/affiliate-sales-shopee-mercado-livre-ybz6hz]
     paths:
+      - afiliado/pauta_do_dia.json
       - afiliado/palavras_do_dia.txt
-      - afiliado/buscar_palavras.py
       - .github/workflows/afiliado-busca-api.yml
   workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: afiliado-busca
+  cancel-in-progress: false
 
 jobs:
   buscar:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install -r requirements.txt
-      - name: Buscar produtos pelas palavras-chave
+      - name: Instalar dependências
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-dejavu-core
+          pip install -r requirements.txt
+      - name: Trazer histórico (não repetir produto por 14 dias)
+        run: |
+          git fetch --depth 1 origin afiliado-saida && \
+            git show origin/afiliado-saida:historico_postados.json > historico_postados.json || \
+            echo '{}' > historico_postados.json
+      - name: Palavras-chave da pauta
+        run: python -c "import json;print('\n'.join(e['palavra'] for e in json.load(open('afiliado/pauta_do_dia.json'))['palavras']))" > afiliado/palavras_do_dia.txt
+      - name: Buscar produtos (Open API)
         env:
           SHOPEE_APP_ID: ${{ secrets.SHOPEE_APP_ID }}
           SHOPEE_SECRET: ${{ secrets.SHOPEE_SECRET }}
         run: python -m afiliado.buscar_palavras --saida saida/busca.json
-      - name: Publicar resultado
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: busca-${{ github.run_number }}
-          path: saida/
-          if-no-files-found: ignore
-          retention-days: 7
+      - name: Gerar os 2 vídeos do dia
+        run: python -m afiliado.achadinho_do_dia --busca saida/busca.json --saida saida
+      - name: Publicar na branch afiliado-saida
+        run: |
+          set -e
+          DIA=$(date +%F)
+          mkdir /tmp/pub && cd /tmp/pub
+          git init -q && git checkout -q -b afiliado-saida
+          git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          git fetch -q --depth 1 origin afiliado-saida && git reset -q --soft origin/afiliado-saida && git checkout -q -- . || true
+          # mantém só os últimos 7 dias para a branch não crescer
+          ls -d 20??-??-?? 2>/dev/null | sort | head -n -6 | xargs -r git rm -rq
+          rm -rf "$DIA" && cp -r "$GITHUB_WORKSPACE/saida/$DIA" "$DIA"
+          cp "$GITHUB_WORKSPACE/historico_postados.json" .
+          git add -A
+          git -c user.name="afiliado-bot" -c user.email="afiliado-bot@users.noreply.github.com" \
+            commit -qm "Achadinhos de $DIA" || echo "nada novo"
+          git push -q origin afiliado-saida
+          cat "$DIA/resumo.md"

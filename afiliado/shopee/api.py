@@ -88,7 +88,7 @@ class ShopeeAfiliados:
     def gerar_link_curto(self, url_original: str, sub_ids: list[str] | None = None) -> str:
         """Gera um link de afiliado rastreável. Sub IDs ajudam a saber qual vídeo vendeu."""
         query = """
-        mutation Link($url: String!, $subIds: [String]) {
+        mutation Link($url: String!, $subIds: [String!]) {
           generateShortLink(input: {originUrl: $url, subIds: $subIds}) { shortLink }
         }"""
         dados = self.consultar(query, {"url": url_original, "subIds": sub_ids or []})

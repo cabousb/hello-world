@@ -15,6 +15,7 @@ import argparse
 import json
 import logging
 import sys
+import time
 from datetime import date
 from pathlib import Path
 
@@ -47,15 +48,22 @@ def main(argv: list[str] | None = None) -> int:
 
     cliente = ShopeeAfiliados(cfg.app_id, cfg.secret, cfg.endpoint, pausa_seg=1.0)
     resultado = {"data": date.today().isoformat(), "palavras": {}}
-    filtros = pontuacao.Filtros()
+    filtros = pontuacao.Filtros(preco_minimo=10.0)  # mini itens de verão custam pouco
     for palavra in ler_palavras(args.arquivo):
         vistos = {}
         for ordem in (ORDEM_MAIOR_COMISSAO, ORDEM_MAIS_VENDIDOS):
-            try:
-                for p in cliente.buscar_ofertas(palavra, ordem=ordem, limite=args.por_busca):
-                    vistos.setdefault(p.id, p)
-            except (ErroShopee, Exception) as e:  # noqa: BLE001 - registra e segue
-                log.warning("Erro na palavra %r (ordem %s): %s", palavra, ordem, e)
+            for tentativa in range(3):  # "System Error" 10000 da API costuma passar na 2ª
+                try:
+                    for p in cliente.buscar_ofertas(palavra, ordem=ordem, limite=args.por_busca):
+                        vistos.setdefault(p.id, p)
+                    break
+                except Exception as e:  # noqa: BLE001 - registra e segue
+                    log.warning("Erro na palavra %r (ordem %s, tentativa %d): %s",
+                                palavra, ordem, tentativa + 1, e)
+                    time.sleep(3)
+        for p in sorted(vistos.values(), key=lambda x: -x.vendas)[:12]:
+            print(f"  [{palavra[:14]}] v={p.vendas} nota={p.avaliacao} preco={p.preco:.2f} "
+                  f"com={p.taxa_comissao:.2f} desc={p.desconto_pct:.0f} {p.nome[:60]}")
         aprovados = [p for p in vistos.values() if pontuacao.passa_filtros(p, filtros)]
         ranqueados = pontuacao.pontuar(aprovados)
         itens = []
