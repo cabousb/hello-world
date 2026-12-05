@@ -1,0 +1,6 @@
+# Palavras-chave do dia (sugeridas pelo Gemini). Alterar este arquivo e fazer push roda a busca.
+# 2026-12-05
+mini ventilador portatil
+mini processador eletrico
+luminaria led sensor
+organizador geladeira hermetico

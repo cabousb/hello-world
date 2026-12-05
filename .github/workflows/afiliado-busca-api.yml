@@ -1,0 +1,37 @@
+# Busca pela Open API as palavras-chave de afiliado/palavras_do_dia.txt.
+# Roda quando esse arquivo muda nesta branch (a tarefa agendada do Claude faz o push todo dia)
+# e confere se os Secrets SHOPEE_APP_ID e SHOPEE_SECRET existem.
+name: Afiliado Shopee busca API
+
+on:
+  push:
+    branches: [claude/affiliate-sales-shopee-mercado-livre-ybz6hz]
+    paths:
+      - afiliado/palavras_do_dia.txt
+      - afiliado/buscar_palavras.py
+      - .github/workflows/afiliado-busca-api.yml
+  workflow_dispatch:
+
+jobs:
+  buscar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - name: Buscar produtos pelas palavras-chave
+        env:
+          SHOPEE_APP_ID: ${{ secrets.SHOPEE_APP_ID }}
+          SHOPEE_SECRET: ${{ secrets.SHOPEE_SECRET }}
+        run: python -m afiliado.buscar_palavras --saida saida/busca.json
+      - name: Publicar resultado
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: busca-${{ github.run_number }}
+          path: saida/
+          if-no-files-found: ignore
+          retention-days: 7
