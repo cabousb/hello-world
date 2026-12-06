@@ -1,5 +1,5 @@
 {
-  "data": "2026-12-05",
+  "data": "2026-12-06",
   "fonte": "Gemini (conversa Automação Shopee Vídeos) + regras do projeto",
   "evitar": [
     "garrafa térmica",
@@ -27,16 +27,6 @@
       "comentario": "Recarregável e fácil de lavar. Veja o preço de hoje tocando no produto 👇"
     },
     {
-      "palavra": "luminaria led sensor",
-      "grupo": "casa",
-      "ganchos": [
-        "Acende sozinha no escuro!",
-        "Olha que ideia genial!"
-      ],
-      "legenda": "Acende sozinha quando escurece ou quando você passa! Sem fio e fácil de instalar. Toque no produto 👇 #casa #shopee #achadinhos",
-      "comentario": "Veja os modelos e o preço de hoje tocando no produto 👇"
-    },
-    {
       "palavra": "organizador geladeira hermetico",
       "grupo": "casa",
       "ganchos": [
@@ -45,6 +35,16 @@
       ],
       "legenda": "Geladeira organizada e comida fresca por mais tempo! Potes herméticos que encaixam certinho. Toque no produto 👇 #organizacao #shopee",
       "comentario": "Dá pra ver os tamanhos e kits tocando no produto 👇"
+    },
+    {
+      "palavra": "ventilador de pescoco",
+      "grupo": "calor",
+      "ganchos": [
+        "Calor? Leva no pescoço!",
+        "Refresca sem ocupar as mãos!"
+      ],
+      "legenda": "Refresco sem ocupar as mãos! Esse ventilador de pescoço recarregável vai com você pra qualquer lugar. Toque no produto 👇 #calor #shopee",
+      "comentario": "Veja os modelos e o preço de hoje tocando no produto 👇"
     }
   ]
 }
