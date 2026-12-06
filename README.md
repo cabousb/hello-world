@@ -20,7 +20,7 @@ Web app para registrar o giro do seu dinheiro e receber orientações práticas.
 
 O Giro é um **PWA** (Progressive Web App): instala direto pelo navegador, ganha ícone próprio, abre em tela cheia e **funciona sem internet**. Depois de publicado, o endereço é:
 
-**https://cabousb.github.io/hello-world/**
+**https://alessandromiranda-dev.github.io/hello-world/**
 
 | Aparelho | Como instalar |
 |---|---|
@@ -39,7 +39,7 @@ Se o site não abrir, confira em **Settings → Pages** se a fonte é **Deploy f
 Além do PWA, o Giro também existe como app Android de verdade, gerado com [Capacitor](https://capacitorjs.com/).
 
 **Para instalar no celular:**
-1. No Android, abra **https://github.com/cabousb/hello-world/releases/download/android-latest/giro.apk** e baixe o arquivo.
+1. No Android, abra **https://github.com/alessandromiranda-dev/hello-world/releases/download/android-latest/giro.apk** e baixe o arquivo.
 2. Abra o `giro.apk` baixado. Na primeira vez o Android pede para **permitir instalar apps desta fonte** (do Chrome ou do gerenciador de arquivos): permita e volte.
 3. Toque em **Instalar**. Para atualizar, baixe o APK de novo e instale por cima: os dados continuam.
 
